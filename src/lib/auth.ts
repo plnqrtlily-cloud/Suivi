@@ -156,11 +156,3 @@ export async function updateUserPassword(userId: string, newPassword: string): P
   // Bonne pratique : un changement de mot de passe invalide toutes les sessions actives.
   await destroyAllSessionsForUser(userId);
 }
-
-// --- RGPD : effacement de compte en self-service ---
-// La suppression de la ligne "users" entraîne, via les contraintes ON DELETE CASCADE
-// du schéma, la suppression de toutes les données qui en dépendent (mesures,
-// blessures, journal, séances, commentaires, cycle, activités importées, sessions).
-export async function deleteUserAccount(userId: string): Promise<void> {
-  await dbRun(`DELETE FROM users WHERE id = ?`, [userId]);
-}

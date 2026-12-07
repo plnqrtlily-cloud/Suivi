@@ -12,31 +12,6 @@ import { LinkIcon, linkHost } from "@/components/exercise-links";
 import type { TrainingQuality } from "@/lib/actions";
 import { computeVolume, formatSeconds, resolveLoadKg } from "@/lib/strength-volume";
 
-// Structuration en blocs de la musculation : échauffement (mobilité /
-// pliométrie / proprioception) -> corps de séance (principal / secondaire /
-// complémentaire / spécifique) -> gainage -> retour au calme.
-export const BLOCK_GROUPS: { title: string; types: { value: string; label: string }[] }[] = [
-  {
-    title: "Échauffement",
-    types: [
-      { value: "warmup_mobility", label: "Mobilité" },
-      { value: "warmup_plyo", label: "Pliométrie" },
-      { value: "warmup_proprio", label: "Proprioception" },
-    ],
-  },
-  {
-    title: "Corps de séance",
-    types: [
-      { value: "main", label: "Exercice principal" },
-      { value: "secondary", label: "Exercice secondaire" },
-      { value: "complementary", label: "Exercice complémentaire" },
-      { value: "specific", label: "Exercice spécifique" },
-    ],
-  },
-  { title: "Gainage", types: [{ value: "core", label: "Gainage" }] },
-  { title: "Retour au calme", types: [{ value: "cooldown", label: "Retour au calme" }] },
-];
-
 // Exemples proposés pour le type d'exercice (saisie libre).
 const EXERCISE_TYPE_SUGGESTIONS = [
   "Exercice principal",
@@ -53,7 +28,6 @@ const EXERCISE_TYPE_SUGGESTIONS = [
   "Gainage",
   "Retour au calme",
 ];
-
 
 // Exemples affichés dans les champs vides (répétitions, charge).
 const HINT = { reps: "8-10", load: "70", rest: "90" };
@@ -149,7 +123,7 @@ export function StrengthBuilder({
   // thématique et chacun a sa couleur. Une ancienne séance (parties fixes)
   // est reprise en un bloc par partie.
   const [sections, setSections] = useState<SectionMeta[]>(() => initSections(initialBlocks ?? []));
-  const [rows, setRows] = useState<BlockRow[]>(() => (initialBlocks ?? []).map((r) => ({ ...r, section_id: r.section_id || legacySectionId(r.block_type) })));
+  const [rows, setRows] = useState<BlockRow[]>(() => (initialBlocks ?? []).map((r) => ({ ...asSeries(r), section_id: r.section_id || legacySectionId(r.block_type) })));
   const [reorderMode, setReorderMode] = useState<Record<string, boolean>>({});
   const [draggedKey, setDraggedKey] = useState<string | null>(null);
   const [dragOverKey, setDragOverKey] = useState<string | null>(null);
@@ -857,6 +831,25 @@ export interface SectionMeta {
   id: string;
   title: string;
   color: string;
+}
+
+/**
+ * Exercice d'une ancienne séance, hors série (une ligne par série détaillée) :
+ * il devient une série à part entière pour que « tours », la récupération et
+ * « + Exercice dans cette série » fonctionnent. Séries toutes identiques
+ * (ex. 4 × 5 à 80 %) : 4 tours d'une seule prescription ; sinon les séries
+ * détaillées sont gardées telles quelles, en 1 tour.
+ */
+function asSeries(r: BlockRow): BlockRow {
+  if (r.circuit_id) return r;
+  const same = r.sets.length > 1 && r.sets.every((st) => JSON.stringify({ ...st }) === JSON.stringify({ ...r.sets[0] }));
+  return {
+    ...r,
+    circuit_id: `serie-${r.key}`,
+    circuit_rounds: same ? r.sets.length : r.circuit_rounds || 1,
+    circuit_rest_seconds: r.circuit_rest_seconds || 0,
+    sets: same ? [r.sets[0]] : r.sets,
+  };
 }
 
 function legacySectionId(blockType: string): string {

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { SESSION_TONES, workoutTone } from "@/lib/session-status";
 import { StatusIcon } from "./status-icon";
-import { ButtonHTMLAttributes, InputHTMLAttributes, LabelHTMLAttributes, TextareaHTMLAttributes } from "react";
+import { ButtonHTMLAttributes, InputHTMLAttributes, TextareaHTMLAttributes } from "react";
 
 export function Field({
   label,

@@ -32,38 +32,6 @@ function Modal({ title, subtitle, onClose, children }: { title: string; subtitle
   );
 }
 
-// Bouton "+" qui ouvre une fenêtre pour poser une indisponibilité personnelle
-// sur un créneau (matin/midi/aprem/soir/journée) d'un ou plusieurs jours — ces
-// blocs s'affichent ensuite comme des briques sur le planning, pour que le
-// coach programme les séances autour plutôt qu'en plein dessus.
-export function AddAvailabilityModal({ defaultDate }: { defaultDate: string }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="flex h-9 w-9 items-center justify-center rounded-full bg-ink text-white hover:bg-ink/85"
-        aria-label="Ajouter une indisponibilité"
-      >
-        <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-          <path d="M10 4v12M4 10h12" />
-        </svg>
-      </button>
-
-      {open && (
-        <Modal
-          title="Indisponibilité"
-          subtitle="Stage, entraînement, blessure, déplacement… ton coach le verra pour planifier autour."
-          onClose={() => setOpen(false)}
-        >
-          <UnavailabilityForm defaultDate={defaultDate} onDone={() => setOpen(false)} />
-        </Modal>
-      )}
-    </>
-  );
-}
-
 // Icône crayon posée sur une brique existante pour la modifier (date, créneau,
 // motif) sans avoir à la supprimer puis en recréer une.
 export function EditAvailabilityModal({

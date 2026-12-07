@@ -111,7 +111,6 @@ function mondayISO(iso: string): string {
 /** Semaines chargées d'un coup autour de la date affichée, puis par blocs au défilement. */
 export const CALENDAR_INITIAL_BEFORE = 8;
 export const CALENDAR_INITIAL_AFTER = 12;
-export const CALENDAR_CHUNK = 8;
 
 export async function isCycleSharedWithCoach(athleteId: string): Promise<boolean> {
   const [gender, settings] = await Promise.all([getUserGender(athleteId), getCycleSettings(athleteId)]);

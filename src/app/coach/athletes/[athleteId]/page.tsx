@@ -74,7 +74,7 @@ import { BodyMeasures } from "./body-measures";
 import { HealthTab, type InjuryView } from "./health-tab";
 import { NotesTab } from "./notes-tab";
 import { AthleteProfileEdit } from "./athlete-profile-edit";
-import { InterviewPanel } from "./interview-panel";
+import { InterviewPanelLazy } from "./interview-panel-lazy";
 import { legacyInterviewHtml } from "@/lib/interview-note";
 import { ExerciseMaxesPanel } from "./exercise-maxes-panel";
 import { MeasurementsHistory } from "./measurements-history";
@@ -548,7 +548,7 @@ export default async function AthleteDetailPage({
                 <NotesTab
                   interview={
                     <div id="entretien" className="scroll-mt-4">
-                      <InterviewPanel athleteId={athleteId} firstName={firstName} initialHtml={interviewHtml} updatedAt={interviewNotes?.updated_at ?? null} />
+                      <InterviewPanelLazy athleteId={athleteId} firstName={firstName} initialHtml={interviewHtml} updatedAt={interviewNotes?.updated_at ?? null} />
                     </div>
                   }
                   athleteId={athleteId}

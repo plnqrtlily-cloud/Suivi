@@ -221,10 +221,6 @@ export function endDateForWeeks(startISO: string, weeks: number): string {
   return toISODate(d);
 }
 
-export function overlaps(aFrom: string, aTo: string, bFrom: string, bTo: string): boolean {
-  return aFrom <= bTo && bFrom <= aTo;
-}
-
 export interface PeriodLike {
   id: string;
   level: string;

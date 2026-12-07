@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 
 // Saisie de durée façon Garmin/Strava : minutes + secondes séparément plutôt
 // qu'un champ texte libre à interpréter — évite les ambiguïtés ("1:30" =

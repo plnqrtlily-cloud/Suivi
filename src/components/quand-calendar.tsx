@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getMonthGrid, monthLabel } from "@/lib/dates";
 import type { Period } from "@/lib/flex-range";
 
@@ -43,11 +43,18 @@ export function QuandCalendar({
   const today = todayISO();
 
   // Glisser en cours : premier jour touché et jour survolé.
-  const [drag, setDrag] = useState<{ anchor: string; hover: string; active: boolean } | null>(null);
-  const dragRef = useRef(drag);
-  dragRef.current = drag;
+  type Drag = { anchor: string; hover: string; active: boolean } | null;
+  const [drag, setDragState] = useState<Drag>(null);
+  const dragRef = useRef<Drag>(null);
+  // État du glisser lu par les écouteurs (doigt, souris) sans attendre l'affichage.
+  const setDrag = useCallback((d: Drag) => {
+    dragRef.current = d;
+    setDragState(d);
+  }, []);
   const valueRef = useRef(value);
-  valueRef.current = value;
+  useLayoutEffect(() => {
+    valueRef.current = value;
+  });
   const touch = useRef<{ anchor: string; x: number; y: number; timer: ReturnType<typeof setTimeout> } | null>(null);
   const lastTouch = useRef(0);
   const grid = useRef<HTMLDivElement>(null);
@@ -130,7 +137,7 @@ export function QuandCalendar({
     };
     el.addEventListener("touchmove", move, { passive: false });
     return () => el.removeEventListener("touchmove", move);
-  }, []);
+  }, [setDrag]);
 
   function touchStart(e: React.TouchEvent, date: string) {
     const t = e.touches[0];

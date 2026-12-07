@@ -1,4 +1,5 @@
 import { createClient, type Client } from "@libsql/client";
+import { AsyncLocalStorage } from "node:async_hooks";
 import path from "path";
 import fs from "fs";
 import { createHash } from "crypto";
@@ -869,6 +870,32 @@ const MIGRATIONS: string[] = [
        WHEN block_type = 'cooldown' THEN 'Retour au calme'
        ELSE 'Corps de séance' END
    WHERE section_id IS NULL`,
+  // Index des recherches les plus fréquentes (séances d'un athlète sur une
+  // période, exercices et séries d'une séance, messages, notifications…) :
+  // sans eux, chaque page relisait les tables entières, de plus en plus
+  // lentement à mesure que les données s'accumulent.
+  `CREATE INDEX IF NOT EXISTS idx_workouts_athlete_date ON workouts(athlete_id, date)`,
+  `CREATE INDEX IF NOT EXISTS idx_workouts_coach_date ON workouts(coach_id, date)`,
+  `CREATE INDEX IF NOT EXISTS idx_workouts_athlete_flex ON workouts(athlete_id, flex_week)`,
+  `CREATE INDEX IF NOT EXISTS idx_workout_blocks_workout ON workout_blocks(workout_id, order_index)`,
+  `CREATE INDEX IF NOT EXISTS idx_exercise_sets_block ON exercise_sets(block_id, order_index)`,
+  `CREATE INDEX IF NOT EXISTS idx_workout_comments_workout ON workout_comments(workout_id, created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_app_sessions_user ON app_sessions(user_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_links_coach ON coach_athlete_links(coach_id, status)`,
+  `CREATE INDEX IF NOT EXISTS idx_links_athlete ON coach_athlete_links(athlete_id, status)`,
+  `CREATE INDEX IF NOT EXISTS idx_messages_pair ON messages(coach_id, athlete_id, created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_messages_athlete ON messages(athlete_id, created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_imported_athlete_date ON imported_activities(athlete_id, activity_date)`,
+  `CREATE INDEX IF NOT EXISTS idx_availability_athlete_date ON availability_blocks(athlete_id, date)`,
+  `CREATE INDEX IF NOT EXISTS idx_exercise_maxes_athlete ON exercise_maxes(athlete_id, exercise_name)`,
+  `CREATE INDEX IF NOT EXISTS idx_injuries_athlete ON injuries(athlete_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_measurements_athlete ON athlete_measurements(athlete_id, recorded_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_resources_coach ON resources(coach_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_templates_coach ON workout_templates(coach_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_reminders_coach ON coach_reminders(coach_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_cycle_entries_athlete ON cycle_entries(athlete_id, entry_date)`,
+  `CREATE INDEX IF NOT EXISTS idx_push_user ON push_subscriptions(user_id)`,
 ];
 
 // SQLite ne permet pas de modifier une contrainte CHECK existante par ALTER
@@ -1019,8 +1046,21 @@ export async function ready(): Promise<Client> {
   return client;
 }
 
+// Le proxy (src/proxy.ts) s'exécute près de l'utilisateur, loin de la base :
+// chaque aller-retour y coûte ~0,15 s. Il ne doit donc jamais lancer la mise à
+// jour du schéma (une centaine de requêtes, ~15 s depuis l'Europe après un
+// déploiement) ; il ne lit que des tables toujours présentes, et ce sont les
+// pages, exécutées près de la base, qui mettent le schéma à jour.
+const skipSchemaInit = new AsyncLocalStorage<boolean>();
+export function withoutSchemaInit<T>(fn: () => Promise<T>): Promise<T> {
+  return skipSchemaInit.run(true, fn);
+}
+async function conn(): Promise<Client> {
+  return skipSchemaInit.getStore() ? client : ready();
+}
+
 export async function dbGet<T = any>(sql: string, args: any[] = []): Promise<T | undefined> {
-  const db = await ready();
+  const db = await conn();
   const rs = await db.execute({ sql, args });
   const row = rs.rows[0];
   // Les lignes renvoyées par le client libSQL ne sont pas de vrais objets JS
@@ -1030,7 +1070,7 @@ export async function dbGet<T = any>(sql: string, args: any[] = []): Promise<T |
 }
 
 export async function dbAll<T = any>(sql: string, args: any[] = []): Promise<T[]> {
-  const db = await ready();
+  const db = await conn();
   const rs = await db.execute({ sql, args });
   return rs.rows.map((row) => ({ ...(row as any) })) as T[];
 }
@@ -1041,7 +1081,7 @@ export interface RunResult {
 }
 
 export async function dbRun(sql: string, args: any[] = []): Promise<RunResult> {
-  const db = await ready();
+  const db = await conn();
   const rs = await db.execute({ sql, args });
   return { rowsAffected: rs.rowsAffected, lastInsertRowid: rs.lastInsertRowid };
 }
@@ -1051,7 +1091,7 @@ export async function dbRun(sql: string, args: any[] = []): Promise<RunResult> {
 // db.prepare(...).run() synchrones à la suite, ex. suppression en cascade
 // manuelle ou insertions liées).
 export async function dbBatch(statements: { sql: string; args?: any[] }[]): Promise<void> {
-  const db = await ready();
+  const db = await conn();
   await db.batch(
     statements.map((s) => ({ sql: s.sql, args: s.args || [] })),
     "write"

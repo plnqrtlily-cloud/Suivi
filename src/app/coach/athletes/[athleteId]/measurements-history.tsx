@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { updateMeasurementAction, deleteMeasurementAction } from "@/lib/actions";
 import { MEASUREMENT_DEVICES, deviceLabel, groupMetrics } from "@/lib/performance-metrics";
 import type { AthleteMeasurement } from "@/lib/queries";
@@ -30,7 +30,11 @@ export function MeasurementsHistory({
   // CoachReminders : attendre le router.refresh() pour faire disparaître la
   // ligne donnait l'impression que le clic n'avait rien fait.
   const [items, setItems] = useState(history);
-  useEffect(() => setItems(history), [history]);
+  const [synced, setSynced] = useState(history);
+  if (history !== synced) {
+    setSynced(history);
+    setItems(history);
+  }
 
   const visible = showAll ? items : items.slice(0, 10);
 

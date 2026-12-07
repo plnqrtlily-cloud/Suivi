@@ -66,10 +66,3 @@ export function scoreLabel(score: number): string {
   if (score >= 4) return "Forme moyenne";
   return "Fatigue importante";
 }
-
-export function scoreColor(score: number): string {
-  if (score >= 8) return "text-moss-dark";
-  if (score >= 6) return "text-moss";
-  if (score >= 4) return "text-status-partial";
-  return "text-clay";
-}

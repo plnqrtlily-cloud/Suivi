@@ -294,12 +294,6 @@ export const EFFORT_TEST_CATALOG: Record<string, EffortTestDef> = {
   },
 };
 
-export const EFFORT_TEST_VALUES = Object.keys(EFFORT_TEST_CATALOG);
-
-export function isKnownEffortTest(slug: string): boolean {
-  return slug in EFFORT_TEST_CATALOG;
-}
-
 export interface CustomEffortTestFieldDef {
   key: string;
   label: string;

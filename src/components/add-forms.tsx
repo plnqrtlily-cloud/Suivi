@@ -1,31 +1,12 @@
 "use client";
 
-import { ElapsedTimeField, RouteUrlField } from "@/components/activity-extra-fields";
-import { OUTDOOR_SPORTS } from "@/lib/route-url";
-import { SessionDurationInput } from "@/components/session-duration-input";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { addImportedActivityAction, addJournalEntryAction, addCycleEntryAction } from "@/lib/actions";
+import { addCycleEntryAction } from "@/lib/actions";
 import { reportHealthAction } from "@/lib/health-actions";
 import { Button, Field, SelectField, TextAreaField, ErrorText } from "@/components/ui";
-import { DaysPicker } from "@/components/days-picker";
-import { toISODate } from "@/lib/dates";
 import { PainScale } from "@/components/pain-scale";
-import { MtbPicker } from "@/components/mtb-picker";
 import type { HealthCategory, TrainingImpact } from "@/lib/health";
-
-// Formulaires des ajouts de l'athlète (onglet + et bouton Ajouter du
-// calendrier) : chacun choisit lui-même sa date, rien n'est pré-supposé.
-
-export const DONE_SPORTS = [
-  { value: "running", label: "Course à pied" },
-  { value: "mtb", label: "Cyclisme" },
-  { value: "hiking", label: "Randonnée" },
-  { value: "swimming", label: "Natation" },
-  { value: "climbing", label: "Escalade" },
-  { value: "strength", label: "Musculation" },
-  { value: "other", label: "Autre" },
-];
 
 function useSubmit(onDone: () => void) {
   const [pending, setPending] = useState(false);
@@ -50,101 +31,8 @@ function useSubmit(onDone: () => void) {
   return { pending, error, setError, run };
 }
 
-function DaysField({ dates, onChange, max }: { dates: string[]; onChange: (d: string[]) => void; max?: string }) {
-  return (
-    <div>
-      <span className="mb-1.5 block text-sm font-medium text-ink-soft">Jour(s)</span>
-      <DaysPicker value={dates} onChange={onChange} max={max} />
-    </div>
-  );
-}
-
-export function DoneActivityForm({ defaultDate, onDone, onCancel }: { defaultDate?: string; onDone: () => void; onCancel?: () => void }) {
-  const [sport, setSport] = useState("running");
-  const [discipline, setDiscipline] = useState<string | null>(null);
-  const bike = sport === "cycling" || sport === "mtb";
-  const today = toISODate(new Date());
-  const [dates, setDates] = useState<string[]>(defaultDate && defaultDate <= today ? [defaultDate] : []);
-  const { pending, error, setError, run } = useSubmit(onDone);
-
-  return (
-    <form
-      className="flex flex-col gap-3"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!dates.length) return setError("Choisissez au moins un jour.");
-        const formData = new FormData(e.currentTarget);
-        formData.set("sport", sport);
-        if (sport === "mtb") formData.set("discipline", discipline ?? "");
-        // Une activité par jour choisi : chacune reste modifiable seule.
-        run(() =>
-          Promise.all(
-            dates.map((date) => {
-              const perDay = new FormData();
-              formData.forEach((v, k) => perDay.set(k, v));
-              perDay.set("activityDate", date);
-              return addImportedActivityAction(perDay);
-            })
-          )
-        );
-      }}
-    >
-      <DaysField dates={dates} onChange={setDates} max={today} />
-      <div className="grid grid-cols-2 gap-3">
-        <Field label="Heure (facultatif)" type="time" name="activityTime" />
-        <SelectField label="Sport" value={sport} onChange={(e) => setSport(e.target.value)}>
-          {DONE_SPORTS.map((s) => (
-            <option key={s.value} value={s.value}>
-              {s.label}
-            </option>
-          ))}
-        </SelectField>
-        {sport === "mtb" && (
-          <div className="col-span-2">
-            <MtbPicker value={discipline} onChange={setDiscipline} />
-          </div>
-        )}
-        <SessionDurationInput label={OUTDOOR_SPORTS.includes(sport) ? "Temps effectif" : "Durée"} name="durationMinutes" />
-        {OUTDOOR_SPORTS.includes(sport) && <ElapsedTimeField />}
-        {sport !== "strength" && <Field label="Distance (km)" type="number" step="0.1" name="distanceKm" min={0} />}
-        <Field label="FC moyenne (bpm)" type="number" name="avgHr" min={0} />
-        {(sport === "running" || bike || sport === "hiking") && <Field label="Dénivelé + (m)" type="number" name="elevationGainM" min={0} />}
-        {bike && <Field label="Puissance moy. (W)" type="number" name="avgPowerW" min={0} />}
-        <Field label="RPE ressenti (1-10)" type="number" name="rpe" min={1} max={10} />
-        {OUTDOOR_SPORTS.includes(sport) && (
-          <div className="col-span-2">
-            <RouteUrlField />
-          </div>
-        )}
-      </div>
-      <TextAreaField label="Notes (facultatif)" name="notes" rows={2} placeholder="Sensations, contexte…" />
-      <ErrorText>{error}</ErrorText>
-      <FormButtons pending={pending} onCancel={onCancel} />
-    </form>
-  );
-}
-
 // Indisponibilité : formulaire commun athlète / coach.
 export { UnavailabilityForm } from "./unavailability-form";
-
-export function JournalNoteForm({ defaultDate, onDone, onCancel }: { defaultDate: string; onDone: () => void; onCancel?: () => void }) {
-  const { pending, error, run } = useSubmit(onDone);
-  return (
-    <form
-      className="flex flex-col gap-3"
-      onSubmit={(e) => {
-        e.preventDefault();
-        const fd = new FormData(e.currentTarget);
-        run(() => addJournalEntryAction(fd));
-      }}
-    >
-      <Field label="Jour" type="date" name="entryDate" required defaultValue={defaultDate} />
-      <TextAreaField label="Note" name="content" rows={4} required placeholder="Sensations, contexte, fatigue…" />
-      <ErrorText>{error}</ErrorText>
-      <FormButtons pending={pending} onCancel={onCancel} />
-    </form>
-  );
-}
 
 export function PeriodForm({ defaultDate, onDone, onCancel }: { defaultDate: string; onDone: () => void; onCancel?: () => void }) {
   const [type, setType] = useState<"period_start" | "period_end">("period_start");

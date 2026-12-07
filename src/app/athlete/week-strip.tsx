@@ -34,7 +34,6 @@ export function WeekStrip({ days, selectedDate, today, anchorDate }: { days: Str
     const i = days.findIndex((d) => d.date === anchorDate);
     el.scrollLeft = Math.max(0, i) * (el.clientWidth / 7);
     setReady(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [firstDate]);
 
   // Jour choisi hors de la zone visible (ex. retour à aujourd'hui) : on y

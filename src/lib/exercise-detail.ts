@@ -38,13 +38,6 @@ export function tempoPhases(tempo: string): { label: string; value: string }[] |
   return parts.map((p, i) => ({ label: labels[i], value: val(p) }));
 }
 
-export const QUALITY_TIPS: Record<string, string> = {
-  force_max: "Charges lourdes, peu de répétitions : chaque répétition propre et appliquée, récupération complète entre les séries.",
-  explosivite: "Charge légère à modérée, mouvement le plus rapide possible à chaque répétition ; on s'arrête dès que la vitesse baisse.",
-  force_endurance: "Répétitions nombreuses à charge modérée, récupérations courtes : garder une technique propre malgré la fatigue.",
-  cardio: "Effort continu ou enchaîné pour faire monter le cœur : régularité plutôt que charge.",
-};
-
 /** Charge prescrite en % (« 80 », « 80% », « 75-80 % ») → kilos avec le max de l'athlète. */
 export function loadInKg(load: string, maxKg: number | null | undefined): string | null {
   if (!maxKg) return null;

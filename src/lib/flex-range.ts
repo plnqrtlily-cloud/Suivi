@@ -59,8 +59,3 @@ export function periodLabel(p: Period): string {
   const sameMonth = a.getUTCMonth() === b.getUTCMonth() && a.getUTCFullYear() === b.getUTCFullYear();
   return `du ${a.getUTCDate()}${sameMonth ? "" : ` ${MONTHS[a.getUTCMonth()]}`} au ${b.getUTCDate()} ${MONTHS[b.getUTCMonth()]}`;
 }
-
-/** La période est-elle exactement la semaine du lundi donné ? */
-export function isWholeWeek(p: Period, monday: string): boolean {
-  return p.from === monday && p.to === addDaysISO(monday, 6);
-}

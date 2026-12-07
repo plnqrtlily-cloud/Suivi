@@ -326,7 +326,6 @@ export async function getCommentsForWorkouts(workoutIds: string[]) {
 export async function getBlocksForWorkouts(workoutIds: string[]) {
   if (workoutIds.length === 0) return [];
   const marks = workoutIds.map(() => "?").join(",");
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
   // Avec la démonstration de chaque exercice : le calendrier du coach montre
   // la séance comme l'athlète la voit (cf. StrengthSession).
   const blocks = await dbAll<any>(
@@ -628,18 +627,6 @@ export async function getJournalForAthlete(athleteId: string, entryDate?: string
   return dbAll(`${base} ORDER BY start_date DESC, created_at DESC`, [athleteId]);
 }
 
-export async function profileCompletion(athleteId: string): Promise<number> {
-  // Onboarding progressif (cf. prompt) : indicateur de complétion plutôt qu'un
-  // formulaire bloquant à l'inscription.
-  const latest = await getLatestMeasurements(athleteId);
-  const journal = await getJournalForAthlete(athleteId);
-  const fields = ["weight_kg", "height_cm", "fc_repos", "fc_max", "vo2max"];
-  const filled = fields.filter((f) => latest[f]).length;
-  let score = (filled / fields.length) * 80; // 80% pour les mesures
-  if (journal.length > 0) score += 20; // 20% pour avoir amorcé le journal de bord
-  return Math.round(Math.min(100, score));
-}
-
 // --- Connexions externes & activités importées (cf. résilience Garmin/Strava) ---
 
 export interface ExternalConnection {
@@ -647,20 +634,6 @@ export interface ExternalConnection {
   status: "disconnected" | "connected" | "error";
   last_sync_at: string | null;
   last_error: string | null;
-}
-
-export async function getExternalConnections(athleteId: string): Promise<ExternalConnection[]> {
-  const providers: ("garmin" | "strava")[] = ["garmin", "strava"];
-  const rows = await dbAll<any>(`SELECT * FROM external_connections WHERE athlete_id = ?`, [athleteId]);
-  return providers.map(
-    (p) =>
-      rows.find((r) => r.provider === p) || {
-        provider: p,
-        status: "disconnected",
-        last_sync_at: null,
-        last_error: null,
-      }
-  );
 }
 
 export interface ImportedActivity {
@@ -746,13 +719,6 @@ export async function getPersonalRecordsForAthlete(athleteId: string, since?: st
   return records.sort((a, b) => a.sport.localeCompare(b.sport));
 }
 
-export async function getImportedActivities(athleteId: string, limit = 15): Promise<ImportedActivity[]> {
-  return dbAll(
-    `SELECT * FROM imported_activities WHERE athlete_id = ? ORDER BY activity_date DESC, activity_time DESC LIMIT ?`,
-    [athleteId, limit]
-  );
-}
-
 // Utilisée par le calendrier (jour précis ou semaine) côté athlète et par la
 // fiche athlète côté coach — les imports manuels/synchronisés n'apparaissaient
 // nulle part ailleurs que la page de profil jusqu'ici.
@@ -835,10 +801,6 @@ export async function getCoachExerciseHistory(coachId: string, limit = 30): Prom
   return rows.map((r) => r.exercise_name);
 }
 
-export async function getSetsForBlock(blockId: string) {
-  return dbAll(`SELECT * FROM exercise_sets WHERE block_id = ? ORDER BY order_index ASC`, [blockId]);
-}
-
 // --- Objectifs et événements à venir (cf. V3 : décompte façon préparateur physique) ---
 // Priorité A/B/C : convention standard en préparation physique (popularisée par
 // TrainingPeaks/Joe Friel) pour distinguer l'objectif principal de la saison (A) des
@@ -913,54 +875,6 @@ export async function getUnreadMessageCountForCoach(coachId: string): Promise<nu
     [coachId, coachId]
   );
   return row?.count ?? 0;
-}
-
-// --- Requêtes du tableau de bord coach ---
-
-// Séances passées restées "planned" (jamais validées par l'athlète) ou
-// explicitement marquées non réalisées — un signal au moins aussi important
-// qu'une forme basse, mais invisible ailleurs dans l'app.
-export async function getUnvalidatedWorkouts(coachId: string, sinceDate: string, limit = 10) {
-  return dbAll<any>(
-    `SELECT w.id, w.title, w.date, w.status, w.sport, w.color, w.athlete_id,
-            u.first_name, u.last_name, u.avatar_path
-     FROM workouts w JOIN users u ON u.id = w.athlete_id
-     WHERE w.coach_id = ?
-       AND w.date < date('now') AND w.date >= ?
-       AND w.category NOT IN ('objectif','evenement') AND COALESCE(w.flex_placed, 1) = 1
-       AND w.status IN ('planned','not_done')
-     ORDER BY w.date DESC LIMIT ?`,
-    [coachId, sinceDate, limit]
-  );
-}
-
-// Derniers commentaires laissés par les athlètes sur leurs séances (pas ceux
-// du coach lui-même) — ex. "j'ai eu mal au genou", qui n'apparaît nulle part
-// ailleurs sur le tableau de bord.
-export async function getRecentAthleteComments(coachId: string, limit = 5) {
-  return dbAll<any>(
-    `SELECT c.id, c.body, c.created_at, c.workout_id,
-            w.title as workout_title, w.athlete_id,
-            u.first_name, u.last_name, u.avatar_path
-     FROM workout_comments c
-     JOIN workouts w ON w.id = c.workout_id
-     JOIN users u ON u.id = c.author_id
-     WHERE w.coach_id = ? AND u.role = 'athlete'
-     ORDER BY c.created_at DESC LIMIT ?`,
-    [coachId, limit]
-  );
-}
-
-// Date de la prochaine séance prévue par athlète — pour repérer les athlètes
-// qui n'ont plus rien de programmé (trou dans la planification).
-export async function getNextPlannedWorkoutDate(athleteId: string): Promise<string | null> {
-  const row = await dbGet<any>(
-    `SELECT date FROM workouts
-     WHERE athlete_id = ? AND date >= date('now') AND category NOT IN ('objectif','evenement') AND COALESCE(flex_placed, 1) = 1
-     ORDER BY date ASC LIMIT 1`,
-    [athleteId]
-  );
-  return row?.date ?? null;
 }
 
 // --- Check-in quotidien de forme ---
@@ -1115,10 +1029,6 @@ export async function getTrainingPeriodsForAthletes(
   return map;
 }
 
-export async function getTrainingPeriod(id: string): Promise<TrainingPeriod | undefined> {
-  return dbGet(`SELECT * FROM training_periods WHERE id = ?`, [id]);
-}
-
 /** Check-ins de forme sur une fenêtre, dans l'ordre chronologique. */
 export async function getCheckinsForRange(athleteId: string, from: string, to: string): Promise<Checkin[]> {
   return dbAll(
@@ -1158,7 +1068,6 @@ export interface ZoneOverrides {
 export async function getZoneOverrides(athleteId: string): Promise<ZoneOverrides | null> {
   return (await dbGet<ZoneOverrides>(`SELECT hr_json, pw_json, pace_json, updated_at FROM athlete_zone_overrides WHERE athlete_id = ?`, [athleteId])) ?? null;
 }
-
 
 /**
  * Séances « à placer » dont la période touche les semaines [fromWeek, toWeek]

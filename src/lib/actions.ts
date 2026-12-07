@@ -22,7 +22,6 @@ import { PERFORMANCE_METRICS, BODY_METRICS, normalizeMetricName, customMetricKey
 import {
   createUser,
   findUserByEmail,
-  findUserById,
   verifyPassword,
   createSession,
   destroySession,
@@ -1280,43 +1279,6 @@ export async function deleteMeasurementAction(id: string, athleteId: string) {
   revalidatePath(`/coach/athletes/${athleteId}`);
 }
 
-
-// Blessure déclarée par le coach (constatée en séance, rapportée par un
-// kiné…) : même table que celle de l'athlète, qui la voit sur son profil.
-export async function addInjuryForAthleteAction(formData: FormData) {
-  const user = await getCurrentUser();
-  if (!user || user.role !== "coach") throw new Error("Non autorisé.");
-  const athleteId = String(formData.get("athleteId") || "");
-  if (!(await isCoachLinkedToAthlete(user.id, athleteId))) throw new Error("Non autorisé.");
-
-  const zone = String(formData.get("zone") || "").trim();
-  const description = String(formData.get("description") || "").trim();
-  const dateStart = String(formData.get("dateStart") || "");
-  const dateEnd = String(formData.get("dateEnd") || "");
-  if (!zone || !/^\d{4}-\d{2}-\d{2}$/.test(dateStart)) return;
-
-  await dbRun(
-    `INSERT INTO injuries (id, athlete_id, zone, description, date_start, date_end) VALUES (?, ?, ?, ?, ?, ?)`,
-    [randomUUID(), athleteId, zone, description || null, dateStart, /^\d{4}-\d{2}-\d{2}$/.test(dateEnd) ? dateEnd : null]
-  );
-  revalidatePath("/athlete/profile");
-  revalidatePath(`/coach/athletes/${athleteId}`);
-}
-
-/** Le coach clôt une blessure en cours (retour à l'entraînement normal). */
-export async function closeInjuryForAthleteAction(formData: FormData) {
-  const user = await getCurrentUser();
-  if (!user || user.role !== "coach") throw new Error("Non autorisé.");
-  const injuryId = String(formData.get("injuryId") || "");
-  const row = await dbGet<{ athlete_id: string }>(`SELECT athlete_id FROM injuries WHERE id = ?`, [injuryId]);
-  if (!row || !(await isCoachLinkedToAthlete(user.id, row.athlete_id))) throw new Error("Non autorisé.");
-  await dbRun(`UPDATE injuries SET date_end = ? WHERE id = ? AND date_end IS NULL`, [todayISO(), injuryId]);
-  revalidatePath("/athlete/profile");
-  revalidatePath(`/coach/athletes/${row.athlete_id}`);
-}
-
-
-
 // ---------- TESTS À L'EFFORT ----------
 // Renseignés par le coach à l'issue d'un test — cf. src/lib/effort-tests.ts
 // pour le catalogue des tests connus et leurs formules.
@@ -1542,17 +1504,6 @@ export async function addEffortTestResultAction(formData: FormData): Promise<{ o
   return { error: "Choisissez un test." };
 }
 
-export async function deleteEffortTestResultAction(id: string, athleteId: string): Promise<{ ok: true } | { error: string }> {
-  const user = await getCurrentUser();
-  if (!user || user.role !== "coach") throw new Error("Non autorisé.");
-  if (!(await isCoachLinkedToAthlete(user.id, athleteId))) throw new Error("Non autorisé.");
-
-  await dbRun(`DELETE FROM effort_test_results WHERE id = ? AND athlete_id = ?`, [id, athleteId]);
-
-  revalidatePath(`/coach/athletes/${athleteId}`);
-  return { ok: true };
-}
-
 // Supprime toutes les lignes d'une même soumission de test (cf. batch_id sur
 // addEffortTestResultAction) — un test riche produit plusieurs lignes
 // (indicateur calculé + mesures directes), l'historique les affiche comme un
@@ -1659,24 +1610,6 @@ function journalNoteFields(content: string) {
 function revalidateJournal() {
   revalidatePath("/athlete");
   revalidatePath("/athlete/programmation");
-}
-
-export async function addJournalEntryAction(formData: FormData) {
-  const user = await getCurrentUser();
-  if (!user || user.role !== "athlete") throw new Error("Non autorisé.");
-
-  const entryDate = String(formData.get("entryDate") || "");
-  const content = String(formData.get("content") || "").trim();
-  if (!entryDate || !content) return;
-
-  const { title, notes } = journalNoteFields(content);
-  await dbRun(
-    `INSERT INTO calendar_events (id, athlete_id, author_id, updated_by, kind, title, start_date, end_date, notes)
-     VALUES (?, ?, ?, ?, 'note', ?, ?, ?, ?)`,
-    [randomUUID(), user.id, user.id, user.id, title, entryDate, entryDate, notes],
-  );
-
-  revalidateJournal();
 }
 
 export async function updateJournalEntryAction(formData: FormData) {
@@ -1838,54 +1771,6 @@ export async function addCycleEntryAction(formData: FormData) {
   revalidatePath("/coach");
 }
 
-// ---------- SYNCHRONISATION EXTERNE (résilience Garmin/Strava, cf. prompt) ----------
-
-// NOTE PROTOTYPE : ce prototype n'effectue pas de vrai flux OAuth2 Garmin/Strava — cela
-// suppose des identifiants d'API que le porteur du projet doit obtenir auprès de Garmin
-// et Strava, et configurer en variables d'environnement (GARMIN_CLIENT_ID / STRAVA_CLIENT_ID).
-// La structure de données et l'affichage du statut sont en place pour brancher le vrai
-// flux OAuth ensuite, sans changement de schéma. En attendant, le statut renvoyé est
-// honnête ("non configuré") plutôt que de simuler une connexion qui n'existe pas —
-// cf. prompt : "ne jamais laisser un échec de sync silencieux".
-export async function connectProviderAction(provider: "garmin" | "strava") {
-  const user = await getCurrentUser();
-  if (!user || user.role !== "athlete") throw new Error("Non autorisé.");
-
-  const envKey = provider === "garmin" ? "GARMIN_CLIENT_ID" : "STRAVA_CLIENT_ID";
-  const configured = !!process.env[envKey];
-
-  if (!configured) {
-    await dbRun(
-      `INSERT INTO external_connections (id, athlete_id, provider, status, last_error)
-       VALUES (?, ?, ?, 'error', ?)
-       ON CONFLICT(athlete_id, provider) DO UPDATE SET status = 'error', last_error = excluded.last_error`,
-      [
-        randomUUID(),
-        user.id,
-        provider,
-        `Connexion à ${provider === "garmin" ? "Garmin" : "Strava"} non configurée sur ce serveur (identifiants d'API manquants).`,
-      ]
-    );
-    revalidatePath("/athlete/profile");
-    return { error: `La connexion à ${provider === "garmin" ? "Garmin" : "Strava"} n'est pas encore configurée sur ce serveur.` };
-  }
-
-  // Chemin réservé au vrai flux OAuth une fois les identifiants configurés côté serveur.
-  redirect(`/api/oauth/${provider}/start`);
-}
-
-export async function disconnectProviderAction(provider: "garmin" | "strava") {
-  const user = await getCurrentUser();
-  if (!user || user.role !== "athlete") throw new Error("Non autorisé.");
-
-  await dbRun(`UPDATE external_connections SET status = 'disconnected', last_error = NULL WHERE athlete_id = ? AND provider = ?`, [
-    user.id,
-    provider,
-  ]);
-
-  revalidatePath("/athlete/profile");
-}
-
 // Trace GPS facultative jointe à un import manuel — jamais bloquant : un GPX
 // illisible ou absent laisse simplement route_points à null plutôt que de
 // faire échouer tout l'enregistrement de l'activité.
@@ -1914,51 +1799,6 @@ function sportAndDiscipline(formData: FormData): { sport: string; discipline: st
 function elapsedOf(formData: FormData): number | null {
   const n = Number(formData.get("elapsedMinutes") || 0);
   return Number.isFinite(n) && n > 0 ? Math.min(Math.round(n), 2880) : null;
-}
-
-export async function addImportedActivityAction(formData: FormData) {
-  const user = await getCurrentUser();
-  if (!user || user.role !== "athlete") throw new Error("Non autorisé.");
-
-  const activityDate = String(formData.get("activityDate") || "");
-  const activityTime = String(formData.get("activityTime") || "").trim();
-  const { sport, discipline } = sportAndDiscipline(formData);
-  const durationMinutes = formData.get("durationMinutes") ? Number(formData.get("durationMinutes")) : null;
-  const distanceKm = formData.get("distanceKm") ? Number(formData.get("distanceKm")) : null;
-  const avgHr = formData.get("avgHr") ? Number(formData.get("avgHr")) : null;
-  const elevationGainM = formData.get("elevationGainM") ? Number(formData.get("elevationGainM")) : null;
-  const avgPowerW = formData.get("avgPowerW") ? Number(formData.get("avgPowerW")) : null;
-  const rpe = formData.get("rpe") ? Number(formData.get("rpe")) : null;
-  const notes = String(formData.get("notes") || "").trim();
-  if (!activityDate || !sport) return;
-  const routePoints = await extractRoutePoints(formData);
-
-  await dbRun(
-    `INSERT INTO imported_activities (id, athlete_id, source, activity_date, activity_time, sport, duration_minutes, distance_km, avg_hr, elevation_gain_m, avg_power_w, rpe, notes, route_points, discipline, elapsed_minutes, route_url)
-     VALUES (?, ?, 'manual', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [
-      randomUUID(),
-      user.id,
-      activityDate,
-      activityTime || null,
-      sport,
-      durationMinutes,
-      distanceKm,
-      avgHr,
-      elevationGainM,
-      avgPowerW,
-      rpe,
-      notes || null,
-      routePoints,
-      discipline,
-      elapsedOf(formData),
-      cleanRouteUrl(formData.get("routeUrl")),
-    ]
-  );
-
-  revalidatePath("/athlete/profile");
-  revalidatePath("/athlete");
-  revalidatePath(`/athlete/day/${activityDate}`);
 }
 
 export async function updateImportedActivityAction(id: string, formData: FormData) {
@@ -2646,28 +2486,6 @@ export async function updateCoachReminderAction(
   revalidatePath("/coach/dashboard");
 }
 
-/** Supprime d'un coup tous les rappels terminés du coach. */
-export async function clearCompletedCoachRemindersAction() {
-  const user = await getCurrentUser();
-  if (!user || user.role !== "coach") throw new Error("Non autorisé.");
-  await dbRun(`DELETE FROM coach_reminders WHERE coach_id = ? AND done_at IS NOT NULL`, [user.id]);
-  revalidatePath("/coach/dashboard");
-}
-
-export async function toggleCoachReminderAction(id: string) {
-  const user = await getCurrentUser();
-  if (!user || user.role !== "coach") throw new Error("Non autorisé.");
-
-  const reminder = await dbGet<any>(`SELECT coach_id, done_at FROM coach_reminders WHERE id = ?`, [id]);
-  if (!reminder || reminder.coach_id !== user.id) throw new Error("Non autorisé.");
-
-  await dbRun(`UPDATE coach_reminders SET done_at = ? WHERE id = ?`, [
-    reminder.done_at ? null : new Date().toISOString(),
-    id,
-  ]);
-  revalidatePath("/coach/dashboard");
-}
-
 // Statut d'une tâche en trois temps : 0 à faire, 1 en cours, 2 faite.
 export async function setCoachReminderStatusAction(id: string, level: number) {
   const user = await getCurrentUser();
@@ -2776,37 +2594,6 @@ export async function setAthleteSportsAction(formData: FormData) {
 
   await dbRun(`UPDATE users SET sports_json = ? WHERE id = ?`, [JSON.stringify(selected), athleteId]);
   revalidatePath("/athlete/profile");
-  revalidatePath(`/coach/athletes/${athleteId}`);
-}
-
-// Notes privées du coach sur un athlète (points forts/faibles) — jamais
-// visibles par l'athlète, ni par un autre coach du même athlète.
-export async function upsertCoachNotesAction(formData: FormData) {
-  const user = await getCurrentUser();
-  if (!user || user.role !== "coach") throw new Error("Non autorisé.");
-
-  const athleteId = String(formData.get("athleteId") || "");
-  if (!(await isCoachLinkedToAthlete(user.id, athleteId))) throw new Error("Non autorisé.");
-
-  // Chaque rubrique du portrait est facultative dans le formulaire : seules
-  // celles envoyées sont réécrites, les autres gardent leur valeur.
-  const FIELDS = ["strengths", "weaknesses", "context", "objectives", "constraints"] as const;
-  const existing = await dbGet<Record<string, string | null>>(
-    `SELECT strengths, weaknesses, context, objectives, constraints FROM coach_athlete_notes WHERE coach_id = ? AND athlete_id = ?`,
-    [user.id, athleteId]
-  );
-  const values = FIELDS.map((f) =>
-    formData.has(f) ? String(formData.get(f) || "").trim() || null : existing?.[f] ?? null
-  );
-
-  await dbRun(
-    `INSERT INTO coach_athlete_notes (coach_id, athlete_id, strengths, weaknesses, context, objectives, constraints, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))
-     ON CONFLICT(coach_id, athlete_id) DO UPDATE SET strengths = excluded.strengths, weaknesses = excluded.weaknesses,
-       context = excluded.context, objectives = excluded.objectives, constraints = excluded.constraints, updated_at = excluded.updated_at`,
-    [user.id, athleteId, ...values]
-  );
-
   revalidatePath(`/coach/athletes/${athleteId}`);
 }
 
@@ -3515,19 +3302,6 @@ export async function moveWorkoutAction(params: { workoutId: string; date: strin
   }
 }
 
-export async function markWorkoutDoneAsPlannedAction(workoutId: string) {
-  const user = await getCurrentUser();
-  if (!user || user.role !== "coach") throw new Error("Non autorisé.");
-  const workout = await dbGet<any>(`SELECT * FROM workouts WHERE id = ?`, [workoutId]);
-  if (!workout || workout.coach_id !== user.id) throw new Error("Non autorisé.");
-  await dbRun(
-    `UPDATE workouts SET status = 'done', actual_duration_minutes = COALESCE(actual_duration_minutes, duration_minutes), rpe = COALESCE(rpe, planned_rpe), reported_by = 'coach', coach_validated_at = datetime('now') WHERE id = ?`,
-    [workoutId]
-  );
-  revalidatePath(`/workouts/${workoutId}`);
-  revalidateAthleteDays(workout.athlete_id, [workout.date]);
-}
-
 /** Le coach valide (ou dévalide) le retour d'une séance réalisée. */
 export async function validateWorkoutAction(workoutId: string, validated = true) {
   const user = await getCurrentUser();
@@ -3595,7 +3369,6 @@ export async function saveZoneOverridesAction(
   revalidatePath(`/coach/athletes/${athleteId}`);
   return { ok: true };
 }
-
 
 // ---------- SANTÉ : blessures détaillées (coach) ----------
 
@@ -3819,7 +3592,6 @@ export async function newPerformanceEvaluationAction(athleteId: string) {
   revalidatePath(`/coach/athletes/${athleteId}`);
 }
 
-
 /** Le coach invite l'athlète à s'auto-évaluer sur les qualités de son profil. */
 export async function requestSelfEvaluationAction(athleteId: string) {
   const user = await coachForAthlete(athleteId);
@@ -3990,7 +3762,6 @@ export async function publishWorkoutsAction(workoutIds: string[]) {
   }
   return { count: rows.length };
 }
-
 
 // --- Séances « à placer » (proposées pour une semaine, jour choisi par l'athlète) ---
 
