@@ -433,11 +433,12 @@ export function WorkoutForm({
 
       <section className={section}>
         <h2 className="text-base font-bold text-ink">L&apos;essentiel</h2>
-        {/* La séance à gauche ; le moment et « Quand ? » à droite (en dessous
-            sur téléphone). */}
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-8">
+        {/* Deux colonnes : les données de la séance, une par ligne, à gauche ;
+            le moment et « Quand ? » à droite (en dessous sur téléphone). */}
+        <div className="grid gap-6 lg:grid-cols-2 lg:gap-8">
         <div className="flex min-w-0 flex-col gap-4">
-        <div className="grid gap-3 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_minmax(0,1.2fr)]">
+        {/* Téléphone et tablette : comme avant ; ordinateur : une donnée par ligne. */}
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_minmax(0,1.2fr)] lg:grid-cols-1 lg:gap-4">
           <label className={label}>
             Activité
             {/* Route et home trainer se choisissent sous « Cyclisme » avec les
@@ -485,7 +486,7 @@ export function WorkoutForm({
           </label>
         )}
 
-        <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-4 lg:grid-cols-1 lg:gap-4">
           <label className={label}>
             Durée prévue
             <SessionDurationInput bare value={duration} onChange={setDuration} placeholder="45 min, 1h30" className={input} />
@@ -543,7 +544,7 @@ export function WorkoutForm({
             glissée laisse l'athlète choisir son jour dedans. */}
         <div className="flex flex-col gap-1.5">
           <span className="text-sm font-bold text-ink">Quand ?</span>
-          <div className="w-full sm:w-[360px]">
+          <div className="w-full sm:max-w-[460px]">
             <QuandCalendar value={when} onChange={setWhen} single={!!knownDate} />
           </div>
         </div>
