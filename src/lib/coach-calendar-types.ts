@@ -50,6 +50,12 @@ export interface CalEntry {
   /** Liens ajoutés par le coach (rubrique « Liens et ressources »). */
   links?: { label: string; url: string }[];
   content: string[];
+  /**
+   * Séance de musculation : ses exercices (avec séries et démonstration),
+   * affichés comme l'athlète les voit (cf. StrengthSession).
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  strengthBlocks?: any[];
   /** Déroulé structuré (intervals_json) des séances d'endurance, affiché en visuel. */
   structure: string | null;
   /** Objectifs chiffrés propres à la discipline (distance prévue, puissance cible…). */
@@ -142,4 +148,6 @@ export interface CoachCalendarData {
   cycleShared: boolean;
   /** Athlète concernée par le motif « Règles » des indisponibilités. */
   isFemale?: boolean;
+  /** Maxima de l'athlète par exercice (charges en % converties en kilos). */
+  maxes?: Record<string, number>;
 }

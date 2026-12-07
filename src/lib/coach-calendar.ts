@@ -16,6 +16,7 @@ import {
   getCheckinsForRange,
   getCommentsForWorkouts,
   getBlocksForWorkouts,
+  getLatestExerciseMaxes,
   getTrainingPeriods,
   getNextGoalForAthlete,
   getUserGender,
@@ -140,9 +141,10 @@ export async function loadCoachCalendar(params: {
   const monthStr = params.month && /^\d{4}-\d{2}$/.test(params.month) ? params.month : `${ty}-${String(tm).padStart(2, "0")}`;
   const focus = view === "week" ? addDaysISO(mondayISO(today), offset * 7) : `${monthStr}-01`;
   const from = addDaysISO(mondayISO(focus), -CALENDAR_INITIAL_BEFORE * 7);
-  const [weeks, goal] = await Promise.all([
+  const [weeks, goal, maxes] = await Promise.all([
     loadCalendarWeeks({ athleteId, coachId, from, count: CALENDAR_INITIAL_BEFORE + CALENDAR_INITIAL_AFTER, today, cycleShared: params.cycleShared }),
     getNextGoalForAthlete(athleteId, today),
+    getLatestExerciseMaxes(athleteId),
   ]);
   return {
     athleteId,
@@ -154,6 +156,7 @@ export async function loadCoachCalendar(params: {
     weeks,
     cycleShared: params.cycleShared,
     isFemale: !!params.isFemale,
+    maxes,
   };
 }
 
@@ -239,6 +242,7 @@ export async function loadCalendarWeeks(params: {
         }
       })(),
       content,
+      strengthBlocks: w.sport === "strength" ? strengthBlocks.filter((b) => b.workout_id === w.id) : undefined,
       structure: w.sport !== "strength" ? cleanStructureJson(w.intervals_json) : null,
       feedback: w.athlete_feedback,
       reportedByCoach: w.reported_by === "coach",

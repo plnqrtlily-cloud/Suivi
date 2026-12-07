@@ -37,6 +37,7 @@ import { ElapsedTimeField, RouteUrlField } from "@/components/activity-extra-fie
 import { PlaceTray } from "@/components/place-tray";
 import { ClipboardBar, CopyWorkoutButton, pasteWorkout, useCopiedWorkout, type CopiedWorkout } from "@/components/workout-clipboard";
 import { eventKind, eventSubtitle, type CalendarEventView } from "@/lib/calendar-event-kinds";
+import { StrengthSession } from "@/components/strength-session";
 
 // Calendrier coach : défilement continu, jour après jour en vue semaine et
 // semaine après semaine en vue mois (d'autres semaines se chargent au fil du
@@ -1560,6 +1561,9 @@ function EntryPanel({
               <h4 className="text-sm font-bold text-ink">{e.structure || e.content.length ? "Déroulé de la séance" : "Consignes"}</h4>
               {e.structure ? (
                 <WorkoutStructure json={e.structure} sport={e.sport} />
+              ) : e.strengthBlocks?.length ? (
+                // Musculation : exactement l'affichage de l'athlète.
+                <StrengthSession blocks={e.strengthBlocks} maxes={data.maxes ?? {}} />
               ) : (
                 e.content.length > 0 && (
                   <div className="flex flex-col">

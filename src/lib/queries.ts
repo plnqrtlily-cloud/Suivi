@@ -327,8 +327,14 @@ export async function getBlocksForWorkouts(workoutIds: string[]) {
   if (workoutIds.length === 0) return [];
   const marks = workoutIds.map(() => "?").join(",");
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // Avec la démonstration de chaque exercice : le calendrier du coach montre
+  // la séance comme l'athlète la voit (cf. StrengthSession).
   const blocks = await dbAll<any>(
-    `SELECT * FROM workout_blocks WHERE workout_id IN (${marks}) ORDER BY workout_id, order_index ASC`,
+    `SELECT b.*, r.title as resource_title, r.type as resource_type, r.mime_type as resource_mime_type, r.description as resource_description,
+            r.file_path as resource_file_path
+     FROM workout_blocks b
+     LEFT JOIN resources r ON r.id = b.resource_id
+     WHERE b.workout_id IN (${marks}) ORDER BY b.workout_id, b.order_index ASC`,
     workoutIds
   );
   if (blocks.length === 0) return [];
