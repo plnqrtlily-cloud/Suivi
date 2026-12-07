@@ -837,6 +837,38 @@ const MIGRATIONS: string[] = [
   `ALTER TABLE availability_blocks ADD COLUMN notes TEXT`,
   // Séance ajoutée par l'athlète lui-même (NULL : programmée par le coach).
   `ALTER TABLE workouts ADD COLUMN created_by TEXT`,
+  // Blocs libres de musculation : thématique et couleur choisies par le coach.
+  `ALTER TABLE workout_blocks ADD COLUMN section_id TEXT`,
+  `ALTER TABLE workout_blocks ADD COLUMN section_title TEXT`,
+  `ALTER TABLE workout_blocks ADD COLUMN section_color TEXT`,
+  // Liens cliquables ajoutés par le coach sur un exercice (tableau JSON d'URL).
+  `ALTER TABLE workout_blocks ADD COLUMN links_json TEXT`,
+  // Séance « à placer » sur une période choisie par le coach (du … au …),
+  // pas forcément une semaine entière. NULL : du lundi flex_week au dimanche
+  // (séances à placer d'avant). Cf. src/lib/flex-range.ts.
+  `ALTER TABLE workouts ADD COLUMN flex_from TEXT`,
+  `ALTER TABLE workouts ADD COLUMN flex_to TEXT`,
+  // Séances de musculation d'avant les blocs libres : chaque exercice rejoint
+  // le bloc de sa partie d'origine (même titre, même couleur qu'à l'écran,
+  // même identifiant que lorsque l'éditeur les reprend). Ni les exercices, ni
+  // les séries, ni les charges, ni les retours ne changent.
+  `UPDATE workout_blocks SET
+     section_title = CASE
+       WHEN block_type IN ('warmup_mobility', 'warmup_plyo', 'warmup_proprio') THEN 'Échauffement'
+       WHEN block_type = 'core' THEN 'Gainage'
+       WHEN block_type = 'cooldown' THEN 'Retour au calme'
+       ELSE 'Corps de séance' END,
+     section_color = CASE
+       WHEN block_type IN ('warmup_mobility', 'warmup_plyo', 'warmup_proprio') THEN '#c25a2e'
+       WHEN block_type = 'core' THEN '#6a4cc0'
+       WHEN block_type = 'cooldown' THEN '#2b7fb0'
+       ELSE '#1b4b4f' END,
+     section_id = 'part:' || CASE
+       WHEN block_type IN ('warmup_mobility', 'warmup_plyo', 'warmup_proprio') THEN 'Échauffement'
+       WHEN block_type = 'core' THEN 'Gainage'
+       WHEN block_type = 'cooldown' THEN 'Retour au calme'
+       ELSE 'Corps de séance' END
+   WHERE section_id IS NULL`,
 ];
 
 // SQLite ne permet pas de modifier une contrainte CHECK existante par ALTER

@@ -11,7 +11,7 @@ import { formatWorkoutTime, isTimeOfDaySlug } from "@/lib/time-of-day";
 import { Nav } from "@/components/nav";
 import { Card, StatusBadge, sportLabel } from "@/components/ui";
 import { mtbLabel } from "@/lib/mtb";
-import { PART_COLORS, partColors, partOf } from "@/lib/block-parts";
+import { sectionColorsOf, sectionKeyOf, sectionTitleOf, seriesShade } from "@/lib/block-parts";
 import { Linkify, safeUrl, shortUrl } from "@/components/linkify";
 import { resourceFileUrl } from "@/lib/exercise-animations";
 import { after } from "next/server";
@@ -29,7 +29,9 @@ import { CopyWorkoutButton, SendToAthletesButton } from "@/components/workout-cl
 import { PublishWorkoutButton } from "./publish-button";
 import { WorkoutStructure } from "@/components/workout-structure";
 import { ExerciseDetailButton, type ExerciseDetailData } from "./exercise-detail";
-import { QUALITY_TIPS, animationFor, loadInKg, tempoPhases } from "@/lib/exercise-detail";
+import { animationFor, loadInKg, tempoPhases } from "@/lib/exercise-detail";
+import { ExerciseLinks } from "@/components/exercise-links";
+import { flexRange, periodLabel } from "@/lib/flex-range";
 
 const BLOCK_TITLES: Record<string, string> = {
   warmup_mobility: "Échauffement — Mobilité",
@@ -56,6 +58,16 @@ const GROUP_OF: Record<string, string> = {
   core: "Gainage",
   cooldown: "Retour au calme",
 };
+/**
+ * Type d'exercice affiché sous la thématique du bloc. Les anciennes séances
+ * passées en blocs n'ont pas de type saisi : on reprend le libellé de
+ * l'ancienne liste (« Exercice principal », « Mobilité »…).
+ */
+function exerciseTypeOf(b: { block_type: string; exercise_type?: string | null }): string {
+  if (b.exercise_type == null) return BLOCK_TITLES[b.block_type]?.split(" — ")[1] ?? "";
+  return b.exercise_type.trim();
+}
+
 function blockTitle(b: { block_type: string; exercise_type?: string | null }): string {
   if (b.exercise_type == null) return BLOCK_TITLES[b.block_type] ?? "";
   const g = GROUP_OF[b.block_type] ?? "";
@@ -63,18 +75,31 @@ function blockTitle(b: { block_type: string; exercise_type?: string | null }): s
   return t && t.toLowerCase() !== g.toLowerCase() ? `${g} — ${t}` : g;
 }
 
-const QUALITY_LABELS: Record<string, string> = {
-  force_max: "Force maximale",
-  explosivite: "Explosivité / puissance",
-  force_endurance: "Force-endurance",
-  cardio: "Cardio / conditionnement",
-};
-const QUALITY_STYLES: Record<string, string> = {
-  force_max: "bg-moss/10 text-moss-dark",
-  explosivite: "bg-gold-light/15 text-gold-light",
-  force_endurance: "bg-status-postponed/15 text-status-postponed",
-  cardio: "bg-clay/15 text-clay",
-};
+
+/** Récupération lisible : « 45 s », « 2 min », « 1 min 30 ». */
+function restLabel(sec: number): string {
+  if (sec < 60) return `${sec} s`;
+  const m = Math.floor(sec / 60);
+  const r = sec % 60;
+  return r ? `${m} min ${String(r).padStart(2, "0")}` : `${m} min`;
+}
+
+/** Forme courte pour le tableau des séries : « 45 s », « 2' », « 2'30 ». */
+function restShort(sec: number): string {
+  if (sec < 60) return `${sec} s`;
+  const r = sec % 60;
+  return `${Math.floor(sec / 60)}'${r ? String(r).padStart(2, "0") : ""}`;
+}
+
+/** Liens cliquables d'un exercice (tableau JSON d'URL http(s)). */
+function linksOf(b: { links_json?: string | null }): string[] {
+  try {
+    const v = b.links_json ? JSON.parse(b.links_json) : [];
+    return Array.isArray(v) ? v.filter((u) => typeof u === "string" && /^https?:\/\//.test(u)) : [];
+  } catch {
+    return [];
+  }
+}
 
 export default async function WorkoutDetailPage({
   params,
@@ -186,7 +211,7 @@ export default async function WorkoutDetailPage({
               </span>
               <span>
               {workout.flex_week && !workout.flex_placed
-                ? `à placer dans la semaine du ${new Date(`${workout.flex_week}T00:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}`
+                ? `à placer ${periodLabel(flexRange(workout)!)}`
                 : new Date(`${workout.date}T00:00:00`).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}
               {workout.time && isTimeOfDaySlug(workout.time)
                 ? ` · ${formatWorkoutTime(workout.time)}`
@@ -402,7 +427,7 @@ export default async function WorkoutDetailPage({
                 const segments: { circuitId: string | null; rounds?: number; blocks: any[] }[] = [];
                 for (const b of blocks) {
                   const last = segments[segments.length - 1];
-                  if (b.circuit_id && last && last.circuitId === b.circuit_id) {
+                  if (b.circuit_id && last && last.circuitId === b.circuit_id && sectionKeyOf(last.blocks[0]) === sectionKeyOf(b)) {
                     last.blocks.push(b);
                   } else {
                     segments.push({ circuitId: b.circuit_id || null, rounds: b.circuit_rounds, blocks: [b] });
@@ -428,10 +453,11 @@ export default async function WorkoutDetailPage({
                   const anim = b.resource_id ? null : animationFor(b.exercise_name);
                   return {
                     name: b.exercise_name,
-                    blockTitle: blockTitle(b),
-                    partColor: partColors(b.block_type).color,
-                    qualityLabel: b.training_quality ? QUALITY_LABELS[b.training_quality] : null,
-                    qualityTip: b.training_quality ? QUALITY_TIPS[b.training_quality] ?? null : null,
+                    blockTitle: b.section_id ? [sectionTitleOf(b), exerciseTypeOf(b)].filter(Boolean).join(" — ") : blockTitle(b),
+                    partColor: sectionColorsOf(b).color,
+                    // « Qualité travaillée » retirée : plus affichée, même sur les anciennes séances.
+                    qualityLabel: null,
+                    qualityTip: null,
                     repType: b.rep_type === "time" ? "time" : "reps",
                     tempo: b.tempo ? { raw: b.tempo, phases: tempoPhases(b.tempo) } : null,
                     coachNotes: b.notes || null,
@@ -465,11 +491,13 @@ export default async function WorkoutDetailPage({
                 // elle s'ouvre en touchant l'exercice, dans sa fiche détaillée.
                 const renderBlock = (b: any) => {
                   const detail = detailOf(b);
-                  const pc = partColors(b.block_type);
+                  const pc = sectionColorsOf(b);
+                  // Bloc libre : sa thématique est déjà en tête ; on n'affiche que le type d'exercice.
+                  const label = b.section_id ? exerciseTypeOf(b) : blockTitle(b);
                   return (
                   <div key={b.id} className="border-l-[3px] pl-3" style={{ borderColor: pc.color }}>
                   <ExerciseDetailButton data={detail}>
-                    <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: pc.color }}>{blockTitle(b)}</p>
+                    {label && <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: pc.color }}>{label}</p>}
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="font-medium text-ink underline decoration-moss/40 decoration-dotted underline-offset-4">{b.exercise_name}</p>
                       {detail.demo && (
@@ -478,11 +506,7 @@ export default async function WorkoutDetailPage({
                           Voir le mouvement
                         </span>
                       )}
-                      {b.training_quality && (
-                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${QUALITY_STYLES[b.training_quality]}`}>
-                          {QUALITY_LABELS[b.training_quality]}
-                        </span>
-                      )}
+                      <ExerciseLinks links={linksOf(b)} />
                     </div>
                     {b.tempo && (
                       <p className="mt-0.5 text-[13px] text-ink-soft">
@@ -490,63 +514,81 @@ export default async function WorkoutDetailPage({
                         <span className="text-slate"> · descente – pause – montée – pause (s)</span>
                       </p>
                     )}
-                    {b.exerciseSets?.length > 0 && (
+                    {b.exerciseSets?.length > 0 && (() => {
                       /* En-têtes explicites : sans eux, « 10 » et « 60 » se
-                         ressemblent et rien ne dit lequel est la charge. */
-                      <div className="mt-2 overflow-hidden rounded-xl border border-line">
-                        <table className="w-full text-sm">
-                          <thead>
-                            <tr className="bg-paper-dim text-[10px] uppercase tracking-wider text-slate">
-                              <th className="px-2 py-1 text-left font-semibold">Série</th>
-                              <th className="px-2 py-1 text-left font-semibold">
-                                {b.rep_type === "time" ? "Durée" : "Répétitions"}
-                              </th>
-                              <th className="px-2 py-1 text-left font-semibold">Charge</th>
-                              <th className="px-2 py-1 text-left font-semibold">Repos</th>
-                              <th className="px-2 py-1 text-left font-semibold">RPE</th>
-                              <th className="px-2 py-1 text-left font-semibold">RIR</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {b.exerciseSets.map((s: any) => (
-                              <tr key={s.id} className="border-t border-line">
-                                <td className="px-2 py-1.5 font-medium text-ink-soft">{s.set_number}</td>
-                                <td className="px-2 py-1.5 font-semibold text-ink">
-                                  {b.rep_type === "time" ? "⏱ " : ""}
-                                  {s.reps || "—"}
-                                </td>
-                                <td className="px-2 py-1.5 text-ink">{s.load || "—"}</td>
-                                <td className="px-2 py-1.5 text-slate">{s.rest_seconds ? `${s.rest_seconds} s` : "—"}</td>
-                                <td className="px-2 py-1.5 text-slate">{s.rpe || "—"}</td>
-                                <td className="px-2 py-1.5 text-slate">{s.rir ?? "—"}</td>
+                         ressemblent et rien ne dit lequel est la charge. Les
+                         colonnes vides sont masquées pour que tout tienne sur
+                         un téléphone (le RPE ne doit pas être coupé). */
+                      const sets = b.exerciseSets as any[];
+                      const has = (k: string) => sets.some((s) => s[k] !== null && s[k] !== undefined && s[k] !== "");
+                      const cols = { load: has("load"), rest: has("rest_seconds"), rpe: has("rpe"), rir: has("rir") };
+                      const th = "px-1.5 py-1 text-left font-semibold";
+                      return (
+                        <div className="mt-2 overflow-x-auto rounded-xl border border-line">
+                          <table className="w-full text-[13px] sm:text-sm">
+                            <thead>
+                              <tr className="bg-paper-dim text-[10px] uppercase tracking-wider text-slate">
+                                <th className={th}>N°</th>
+                                <th className={th}>{b.rep_type === "time" ? "Durée" : "Rép."}</th>
+                                {cols.load && <th className={th}>Charge</th>}
+                                {cols.rest && <th className={th}>Repos</th>}
+                                {cols.rpe && <th className={th}>RPE</th>}
+                                {cols.rir && <th className={th}>RIR</th>}
                               </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
+                            </thead>
+                            <tbody>
+                              {sets.map((s: any) => (
+                                <tr key={s.id} className="border-t border-line">
+                                  <td className="px-1.5 py-1.5 font-medium text-ink-soft">{s.set_number}</td>
+                                  <td className="whitespace-nowrap px-1.5 py-1.5 font-semibold text-ink">
+                                    {b.rep_type === "time" ? "⏱ " : ""}
+                                    {s.reps || "—"}
+                                  </td>
+                                  {cols.load && <td className="whitespace-nowrap px-1.5 py-1.5 text-ink">{s.load || "—"}</td>}
+                                  {cols.rest && <td className="whitespace-nowrap px-1.5 py-1.5 text-slate">{s.rest_seconds ? restShort(s.rest_seconds) : "—"}</td>}
+                                  {cols.rpe && <td className="px-1.5 py-1.5 font-semibold text-ink">{s.rpe || "—"}</td>}
+                                  {cols.rir && <td className="px-1.5 py-1.5 font-semibold text-ink">{s.rir ?? "—"}</td>}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      );
+                    })()}
                     {b.notes && <p className="whitespace-pre-line text-sm text-ink-soft"><Linkify text={b.notes} /></p>}
                   </ExerciseDetailButton>
                   </div>
                   );
                 };
 
-                // Chaque partie (échauffement, corps de séance, gainage, retour
-                // au calme) a sa couleur, avec un intitulé quand elle commence.
-                let prevPart: string | null = null;
+                // Chaque bloc (thématique choisie par le coach, ou ancienne
+                // partie) a sa couleur, avec un intitulé quand il commence.
+                let prevKey: string | null = null;
+                let blockNo = 0;
+                // Rang de chaque série dans son bloc, pour le dégradé de couleur.
+                const seriesRank = new Map<string, { i: number; n: number }>();
+                const perSection = new Map<string, string[]>();
+                for (const seg of segments) {
+                  if (!seg.circuitId) continue;
+                  const k = sectionKeyOf(seg.blocks[0]);
+                  perSection.set(k, [...(perSection.get(k) ?? []), seg.circuitId]);
+                }
+                for (const ids of perSection.values()) ids.forEach((id, i) => seriesRank.set(id, { i, n: ids.length }));
                 return segments.map((segment, i) => {
-                  const part = partOf(segment.blocks[0]?.block_type ?? "main");
-                  const pc = PART_COLORS[part];
+                  const first = segment.blocks[0] ?? { block_type: "main" };
+                  const key = sectionKeyOf(first);
+                  const pc = sectionColorsOf(first);
+                  if (key !== prevKey) blockNo++;
                   const header =
-                    part !== prevPart ? (
+                    key !== prevKey ? (
                       <div className={`flex items-center gap-2 ${i > 0 ? "mt-3" : ""}`}>
                         <span className="rounded-full px-3 py-1 text-[11px] font-bold uppercase tracking-wider" style={{ background: pc.bg, color: pc.color }}>
-                          {part}
+                          {sectionTitleOf(first) || `Bloc ${blockNo}`}
                         </span>
                         <span className="h-px flex-1" style={{ background: pc.line }} />
                       </div>
                     ) : null;
-                  prevPart = part;
+                  prevKey = key;
                   if (!segment.circuitId)
                     return (
                       <div key={`s${i}`} className="flex flex-col gap-3">
@@ -557,12 +599,19 @@ export default async function WorkoutDetailPage({
                   return (
                     <div key={segment.circuitId} className="flex flex-col gap-3">
                     {header}
-                    <div className="rounded-xl border-2 border-dashed p-3" style={{ borderColor: pc.line, background: `${pc.bg}80` }}>
+                    <div
+                      className="rounded-xl border-2 border-dashed p-3"
+                      style={(() => {
+                        const r = seriesRank.get(segment.circuitId) ?? { i: 0, n: 1 };
+                        const sh = seriesShade(pc.color, r.i, r.n);
+                        return { borderColor: sh.border, background: sh.bg };
+                      })()}
+                    >
                       <p className="mb-2 flex flex-wrap items-center gap-2 text-sm font-semibold" style={{ color: pc.color }}>
                         <span>Série × {segment.rounds || 1}</span>
                         {segment.blocks[0]?.circuit_rest_seconds ? (
                           <span className="rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-ink-soft">
-                            récup. {segment.blocks[0].circuit_rest_seconds}s entre séries
+                            récup. {restLabel(segment.blocks[0].circuit_rest_seconds)} entre séries
                           </span>
                         ) : null}
                         {segment.blocks.length > 1 && (

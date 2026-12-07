@@ -53,6 +53,8 @@ export interface BlockLike {
   circuit_rounds?: number | null;
   circuit_rest_seconds?: number | null;
   tempo?: string | null;
+  section_id?: string | null;
+  section_title?: string | null;
   exerciseSets?: { reps?: string | null; load?: string | null; rir?: number | string | null }[];
 }
 
@@ -115,14 +117,16 @@ export function strengthBlocksToLines(blocks: BlockLike[]): string[] {
   let i = 0;
   while (i < blocks.length) {
     const b = blocks[i];
-    const g = BLOCK_GROUP[b.block_type] ?? "Corps de séance";
+    // Bloc libre : sa thématique ; ancienne séance : sa partie.
+    const groupOf = (x: BlockLike) => (x.section_id ? `${x.section_id}\u0000${x.section_title?.trim() || "Bloc"}` : BLOCK_GROUP[x.block_type] ?? "Corps de séance");
+    const g = groupOf(b);
     if (g !== group) {
-      out.push(g);
+      out.push(g.includes("\u0000") ? g.split("\u0000")[1] : g);
       group = g;
     }
     const cid = b.circuit_id || b.id;
     const members: BlockLike[] = [];
-    while (i < blocks.length && (blocks[i].circuit_id || blocks[i].id) === cid && (BLOCK_GROUP[blocks[i].block_type] ?? "Corps de séance") === g) {
+    while (i < blocks.length && (blocks[i].circuit_id || blocks[i].id) === cid && groupOf(blocks[i]) === g) {
       members.push(blocks[i]);
       i++;
     }

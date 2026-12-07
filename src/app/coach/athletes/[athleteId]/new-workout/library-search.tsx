@@ -149,7 +149,6 @@ export function ResourceSearchField({
   const c = useCombo(options, pick);
   return (
     <label className="flex flex-col gap-1.5 text-sm">
-      <span className="font-medium text-ink-soft">Démonstration (bibliothèque)</span>
       <div className="relative">
         <input
           ref={inputRef}
@@ -169,7 +168,8 @@ export function ResourceSearchField({
             c.setOpen(false);
           }}
           onKeyDown={c.onKeyDown}
-          placeholder={library.length ? "Aucune — tapez pour chercher" : "Bibliothèque vide"}
+          placeholder={library.length ? "Démonstration (bibliothèque) : aucune — tapez pour chercher" : "Démonstration (bibliothèque) : bibliothèque vide"}
+          aria-label="Démonstration (bibliothèque)"
           className={inputCls}
         />
         {c.open && <Dropdown options={options} active={c.active} onPick={(o) => (pick(o), inputRef.current?.blur())} empty="Aucune ressource ne correspond." />}

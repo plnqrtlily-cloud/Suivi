@@ -6,7 +6,8 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createWorkoutAction, updateWorkoutAction, saveWorkoutTemplateAction, createWorkoutBulkAction, publishWorkoutAction } from "@/lib/actions";
 import { Button, ErrorText } from "@/components/ui";
-import { DaysPicker } from "@/components/days-picker";
+import { QuandCalendar, type QuandValue } from "@/components/quand-calendar";
+import { addDaysISO } from "@/lib/flex-range";
 import { StrengthBuilder, BlockRow, LibraryResource, sortBlocksByGroupOrder } from "./strength-builder";
 import type { IntervalItem } from "./interval-builder";
 import { StructureBuilder, toBlocs, defaultStructure, adaptStructure, type BlocItem, type StructureItem, type ZoneLabels } from "./structure-builder";
@@ -34,6 +35,10 @@ interface TemplateBlockInput {
   circuit_id?: string;
   circuit_rounds?: number;
   circuit_rest_seconds?: number;
+  section_id?: string;
+  section_title?: string;
+  section_color?: string;
+  links?: string[];
   sets?: { reps?: string; load?: string; restSeconds?: number; rpe?: number; rir?: number }[];
 }
 
@@ -83,6 +88,9 @@ export interface WorkoutFormInitial {
   /** Séance « à placer » : sa semaine (lundi) et si l'athlète l'a déjà placée. */
   flexWeek?: string | null;
   flexPlaced?: boolean;
+  /** Période « à placer » (null : la semaine de flexWeek). */
+  flexFrom?: string | null;
+  flexTo?: string | null;
 }
 
 export interface OtherAthleteOption {
@@ -155,18 +163,20 @@ export function WorkoutForm({
   const [color, setColor] = useState(initial?.color ?? COLORS[0]);
   const [blocks, setBlocks] = useState<BlockRow[]>(initial?.blocks ?? []);
   const [links, setLinks] = useState<{ label: string; url: string }[]>(initial?.links ?? []);
-  // Jours de la séance à créer : le jour d'où l'on vient est présélectionné,
-  // d'autres peuvent s'ajouter (jours au choix ou période).
-  const [dates, setDates] = useState<string[]>(defaultDate ? [defaultDate] : []);
-  // Filtre facultatif sur une période : ex. cocher Lun/Mer/Ven sur 4 semaines
-  // pour ne créer la séance que ces jours-là.
-  const [weekdayFilter, setWeekdayFilter] = useState<number[]>([]);
-  // « À placer » : la séance est proposée pour une ou plusieurs semaines et
-  // l'athlète choisit lui-même le jour (cf. placeFlexWorkoutAction).
-  const [placeMode, setPlaceMode] = useState(!!placeWeek || (!!initial?.flexWeek && !initial.flexPlaced));
-  // Modification : jour de la séance (dates passées permises).
-  const [editDate, setEditDate] = useState(initial?.date ?? "");
-  const [weeks, setWeeks] = useState<string[]>(() => [mondayISO(initial ? initial.flexWeek ?? initial.date : defaultDate ?? todayISO())]);
+  // « Quand ? » : jours fixés par le coach et/ou périodes où l'athlète place
+  // la séance lui-même (cf. QuandCalendar). Déjà rempli si le coach est parti
+  // d'un jour (ce jour) ou d'une semaine (cette semaine en période), ou si la
+  // séance existe déjà.
+  const [when, setWhen] = useState<QuandValue>(() => {
+    if (initial) {
+      if (initial.flexWeek && !initial.flexPlaced)
+        return { days: [], periods: [{ from: initial.flexFrom || initial.flexWeek, to: initial.flexTo || addDaysISO(initial.flexWeek, 6) }] };
+      return { days: [initial.date], periods: [] };
+    }
+    if (placeWeek) return { days: [], periods: [{ from: placeWeek, to: addDaysISO(placeWeek, 6) }] };
+    if (defaultDate) return { days: [defaultDate], periods: [] };
+    return { days: [], periods: [] };
+  });
   const [alsoSendTo, setAlsoSendTo] = useState<string[]>([]);
   const [error, setError] = useState<string | undefined>();
   const [pending, setPending] = useState(false);
@@ -212,6 +222,10 @@ export function WorkoutForm({
         circuit_id: b.circuit_id || crypto.randomUUID(),
         circuit_rounds: b.circuit_rounds || 1,
         circuit_rest_seconds: b.circuit_rest_seconds || undefined,
+        section_id: b.section_id || undefined,
+        section_title: b.section_title ?? undefined,
+        section_color: b.section_color || undefined,
+        links: b.links ?? [],
         sets: (b.sets && b.sets.length ? b.sets : [{}]).map((st) => ({
           reps: st.reps || "",
           load: st.load || "",
@@ -252,7 +266,8 @@ export function WorkoutForm({
           exercise_name: b.exercise_name,
           notes: b.notes || undefined,
           resource_id: b.resource_id || undefined,
-          training_quality: b.training_quality || undefined,
+          // « Qualité travaillée » retirée : plus enregistrée.
+          training_quality: undefined,
           rep_type: b.rep_type,
           tempo: b.tempo || undefined,
           // Toujours envoyé ("" si vide) : distingue une saisie libre vide d'une
@@ -261,6 +276,10 @@ export function WorkoutForm({
           circuit_id: b.circuit_id,
           circuit_rounds: b.circuit_rounds,
           circuit_rest_seconds: b.circuit_rest_seconds,
+          section_id: b.section_id,
+          section_title: b.section_title,
+          section_color: b.section_color,
+          links: b.links?.length ? b.links : undefined,
           sets: b.sets
             .filter((s) => s.reps || s.load)
             .map((s) => ({
@@ -294,10 +313,10 @@ export function WorkoutForm({
     const formData = new FormData(e.currentTarget);
 
     if (initial) {
-      const placeWeekChosen = placeMode ? weeks[0] : null;
-      const date = placeWeekChosen ?? editDate;
+      const period = when.periods[0] ?? null;
+      const date = period?.from ?? when.days[0];
       if (!date) {
-        setError(placeMode ? "Choisissez la semaine." : "Choisissez un jour.");
+        setError("Choisissez un jour ou une période dans le calendrier.");
         return;
       }
       setPending(true);
@@ -319,7 +338,7 @@ export function WorkoutForm({
           plannedRpe: rpeNumber,
           planJson: planJson(),
           linksJson: JSON.stringify(cleanLinks(links)),
-          toPlaceWeek: placeWeekChosen,
+          toPlacePeriod: period,
         });
         if (initial.isDraft && !draftRef.current) await publishWorkoutAction(initial.workoutId);
         router.push(`/coach/athletes/${athleteId}`);
@@ -330,22 +349,12 @@ export function WorkoutForm({
       return;
     }
 
-    if (placeMode ? !weeks.length : !dates.length) {
-      setError(placeMode ? "Choisissez au moins une semaine." : "Choisissez au moins un jour dans le calendrier.");
+    if (!when.days.length && !when.periods.length) {
+      setError("Choisissez au moins un jour ou une période dans le calendrier.");
       return;
     }
     setPending(true);
     setError(undefined);
-    let chosen = placeMode ? [...weeks].sort() : dates;
-    // Filtre de jours de semaine, seulement s'il est affiché (plus d'une semaine choisie).
-    if (!placeMode && weekdayFilter.length > 0 && dates.length > 7) {
-      chosen = dates.filter((d) => weekdayFilter.includes(new Date(`${d}T00:00:00`).getDay()));
-      if (chosen.length === 0) {
-        setError("Aucun jour de la plage sélectionnée ne correspond aux jours de semaine cochés.");
-        setPending(false);
-        return;
-      }
-    }
     try {
       const result = await createWorkoutAction({
         athleteId,
@@ -353,7 +362,7 @@ export function WorkoutForm({
         category,
         priority: String(formData.get("priority") || ""),
         title: String(formData.get("title")),
-        dates: chosen,
+        dates: when.days,
         time: String(formData.get("time") || ""),
         durationMinutes: duration ? Number(duration) : undefined,
         description: String(formData.get("description") || ""),
@@ -364,7 +373,7 @@ export function WorkoutForm({
           planJson: planJson(),
         linksJson: JSON.stringify(cleanLinks(links)),
         isDraft: draftRef.current,
-        toPlace: placeMode,
+        periods: when.periods,
       });
       if (alsoSendTo.length > 0) {
         await createWorkoutBulkAction({
@@ -373,7 +382,7 @@ export function WorkoutForm({
           category,
           priority: String(formData.get("priority") || ""),
           title: String(formData.get("title")),
-          dates: chosen,
+          dates: when.days,
           time: String(formData.get("time") || ""),
           durationMinutes: duration ? Number(duration) : undefined,
           description: String(formData.get("description") || ""),
@@ -383,7 +392,7 @@ export function WorkoutForm({
           plannedRpe: rpeNumber,
           planJson: planJson(),
           linksJson: JSON.stringify(cleanLinks(links)),
-          toPlace: placeMode,
+          periods: when.periods,
         });
       }
       void result;
@@ -498,145 +507,39 @@ export function WorkoutForm({
           })}
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="text-sm font-bold text-ink">
-            Moment <span className="text-[13px] font-normal text-slate">facultatif</span>
-          </span>
-          <div className="flex flex-wrap rounded-full bg-paper-dim p-[3px]">
-            {slots.map((sl) => (
-              <button
-                key={sl.value}
-                type="button"
-                onClick={() => setTimeMode(timeMode === sl.value ? "none" : sl.value)}
-                className={`rounded-full px-3.5 py-1.5 text-[13px] font-semibold ${timeMode === sl.value ? "bg-white text-ink shadow-sm" : "text-slate"}`}
-              >
-                {sl.label}
-              </button>
-            ))}
-          </div>
+        {/* Moment (et heure précise si besoin). */}
+        <div className="flex flex-wrap items-end gap-3">
+          <label className={label}>
+            <span>
+              Moment <span className="text-[12px] font-normal text-slate">facultatif</span>
+            </span>
+            <select value={timeMode} onChange={(e) => setTimeMode(e.target.value as TimeMode)} className={`${input} min-w-[150px]`}>
+              <option value="none">Non précisé</option>
+              {slots.map((sl) => (
+                <option key={sl.value} value={sl.value}>
+                  {sl.label}
+                </option>
+              ))}
+            </select>
+          </label>
           {timeMode === "precise" && (
-            <input type="time" value={preciseTime} onChange={(e) => setPreciseTime(e.target.value)} className={input} />
+            <label className={label}>
+              Heure
+              <input type="time" value={preciseTime} onChange={(e) => setPreciseTime(e.target.value)} className={input} />
+            </label>
           )}
           <input type="hidden" name="time" value={timeMode === "none" ? "" : timeMode === "precise" ? preciseTime : timeMode} />
+
         </div>
 
-        {knownDate && (
-          <div>
-            <span className="mb-1.5 block text-sm font-bold text-ink">Quand ?</span>
-            <div className="mb-3 flex rounded-full bg-paper-dim p-[3px] text-[13px] font-semibold">
-              {(
-                [
-                  [false, "Jour fixé par vous"],
-                  [true, "À placer par l'athlète"],
-                ] as const
-              ).map(([m, l]) => (
-                <button
-                  key={l}
-                  type="button"
-                  onClick={() => {
-                    setPlaceMode(m);
-                    if (m && !weeks.length) setWeeks([mondayISO(editDate || knownDate)]);
-                  }}
-                  className={`flex-1 rounded-full px-3 py-1.5 ${placeMode === m ? "bg-white text-ink shadow-sm" : "text-slate"}`}
-                >
-                  {l}
-                </button>
-              ))}
-            </div>
-            {placeMode ? (
-              <div>
-                <p className="mb-2 text-xs text-slate">La séance part dans le bac « À placer » de la semaine choisie ; l&apos;athlète la glisse sur le jour qui lui convient.</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {upcomingWeeks([mondayISO(knownDate), mondayISO(todayISO())].sort()[0]).map((w) => {
-                    const on = weeks[0] === w;
-                    return (
-                      <button
-                        key={w}
-                        type="button"
-                        aria-pressed={on}
-                        onClick={() => setWeeks([w])}
-                        className={`rounded-full border px-3 py-1.5 text-[13px] font-semibold ${on ? "border-moss-dark bg-moss-dark text-white" : "border-line bg-white text-ink-soft hover:border-moss"}`}
-                      >
-                        {weekLabel(w)}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ) : (
-              <input type="date" value={editDate} onChange={(e) => setEditDate(e.target.value)} required className={`${input} max-w-[220px]`} />
-            )}
+        {/* Quand ? : un seul calendrier. Un jour touché est fixé ; une période
+            glissée laisse l'athlète choisir son jour dedans. */}
+        <div className="flex flex-col gap-1.5">
+          <span className="text-sm font-bold text-ink">Quand ?</span>
+          <div className="w-full sm:w-[360px]">
+            <QuandCalendar value={when} onChange={setWhen} single={!!knownDate} />
           </div>
-        )}
-
-        {!knownDate && (
-          <div>
-            <span className="mb-1.5 block text-sm font-bold text-ink">Quand ?</span>
-            <div className="mb-3 flex rounded-full bg-paper-dim p-[3px] text-[13px] font-semibold">
-              {(
-                [
-                  [false, "Jours fixés par vous"],
-                  [true, "À placer par l'athlète"],
-                ] as const
-              ).map(([m, l]) => (
-                <button key={l} type="button" onClick={() => setPlaceMode(m)} className={`flex-1 rounded-full px-3 py-1.5 ${placeMode === m ? "bg-white text-ink shadow-sm" : "text-slate"}`}>
-                  {l}
-                </button>
-              ))}
-            </div>
-            {placeMode ? (
-              <div>
-                <p className="mb-2 text-xs text-slate">
-                  La séance arrive dans le bac « À placer » de la semaine choisie ; l&apos;athlète la glisse sur le jour qui lui convient. Plusieurs semaines = une séance par semaine.
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {upcomingWeeks(defaultDate ?? todayISO()).map((w) => {
-                    const on = weeks.includes(w);
-                    return (
-                      <button
-                        key={w}
-                        type="button"
-                        aria-pressed={on}
-                        onClick={() => setWeeks((prev) => (on ? prev.filter((x) => x !== w) : [...prev, w]))}
-                        className={`rounded-full border px-3 py-1.5 text-[13px] font-semibold ${on ? "border-moss-dark bg-moss-dark text-white" : "border-line bg-white text-ink-soft hover:border-moss"}`}
-                      >
-                        {weekLabel(w)}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ) : (
-            <>
-            <p className="mb-2 text-xs text-slate">Une séance identique est créée pour chaque jour choisi.</p>
-            <DaysPicker value={dates} onChange={setDates} />
-            {dates.length > 7 && (
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <span className="text-xs font-medium text-ink-soft">Seulement certains jours :</span>
-                {[
-                  { value: 1, label: "Lun" },
-                  { value: 2, label: "Mar" },
-                  { value: 3, label: "Mer" },
-                  { value: 4, label: "Jeu" },
-                  { value: 5, label: "Ven" },
-                  { value: 6, label: "Sam" },
-                  { value: 0, label: "Dim" },
-                ].map((d) => (
-                  <button
-                    key={d.value}
-                    type="button"
-                    onClick={() => setWeekdayFilter((prev) => (prev.includes(d.value) ? prev.filter((x) => x !== d.value) : [...prev, d.value]))}
-                    className={`rounded-full border px-3 py-1 text-xs ${weekdayFilter.includes(d.value) ? "border-moss bg-[#e3eeed] text-ink" : "border-line text-slate"}`}
-                  >
-                    {d.label}
-                  </button>
-                ))}
-              </div>
-            )}
-            </>
-            )}
-          </div>
-        )}
+        </div>
       </section>
 
       <section className={section}>
@@ -756,38 +659,4 @@ export function WorkoutForm({
       </div>
     </form>
   );
-}
-
-
-// --- Semaines proposées pour une séance « à placer » ---
-
-function todayISO(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-function mondayISO(iso: string): string {
-  const d = new Date(`${iso}T00:00:00`);
-  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-/** La semaine du jour de départ et les 7 suivantes (lundis). */
-function upcomingWeeks(from: string): string[] {
-  const start = new Date(`${mondayISO(from)}T00:00:00`);
-  return Array.from({ length: 8 }, (_, i) => {
-    const d = new Date(start);
-    d.setDate(d.getDate() + i * 7);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  });
-}
-
-function weekLabel(monday: string): string {
-  const MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
-  const a = new Date(`${monday}T00:00:00`);
-  const b = new Date(a);
-  b.setDate(b.getDate() + 6);
-  return a.getMonth() === b.getMonth()
-    ? `${a.getDate()} – ${b.getDate()} ${MONTHS[b.getMonth()]}`
-    : `${a.getDate()} ${MONTHS[a.getMonth()]} – ${b.getDate()} ${MONTHS[b.getMonth()]}`;
 }

@@ -198,6 +198,9 @@ export interface Workout {
   flex_week?: string | null;
   /** 0 = encore dans le bac, 1 = placée par l'athlète, null = séance ordinaire. */
   flex_placed?: number | null;
+  /** Période où l'athlète peut la placer (null : la semaine de flex_week). */
+  flex_from?: string | null;
+  flex_to?: string | null;
   coach_id: string;
   athlete_id: string;
   sport: string;
@@ -1152,16 +1155,18 @@ export async function getZoneOverrides(athleteId: string): Promise<ZoneOverrides
 
 
 /**
- * Séances « à placer » des semaines [fromWeek, toWeek] (lundis), placées ou
- * non : le bac de chaque semaine montre celles qui attendent, et les cases
- * des jours celles déjà placées (déplaçables tant qu'elles sont à faire).
+ * Séances « à placer » dont la période touche les semaines [fromWeek, toWeek]
+ * (lundis), placées ou non : le bac de chaque semaine montre celles qui
+ * attendent, et les cases des jours celles déjà placées (déplaçables tant
+ * qu'elles sont à faire). Cf. inWeekTray dans src/lib/flex-range.ts.
  */
 export async function getFlexWorkouts(athleteId: string, fromWeek: string, toWeek: string, includeDrafts = false) {
   return dbAll<Workout>(
     `SELECT w.*, u.first_name as coach_first_name, u.last_name as coach_last_name
      FROM workouts w JOIN users u ON u.id = w.coach_id
-     WHERE w.athlete_id = ? AND w.flex_week IS NOT NULL AND w.flex_week BETWEEN ? AND ?${includeDrafts ? "" : " AND w.is_draft = 0"}
-     ORDER BY w.flex_week ASC, w.created_at ASC`,
-    [athleteId, fromWeek, toWeek]
+     WHERE w.athlete_id = ? AND w.flex_week IS NOT NULL AND w.flex_week <= ?
+       AND COALESCE(w.flex_to, date(w.flex_week, '+6 days')) >= ?${includeDrafts ? "" : " AND w.is_draft = 0"}
+     ORDER BY COALESCE(w.flex_from, w.flex_week) ASC, w.created_at ASC`,
+    [athleteId, toWeek, fromWeek]
   );
 }

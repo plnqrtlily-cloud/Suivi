@@ -32,6 +32,7 @@ import { sportLabelPlain } from "@/lib/sport-labels";
 import { getCalendarEvents } from "@/lib/calendar-events";
 import { eventKind, eventsOn, type CalendarEventView } from "@/lib/calendar-event-kinds";
 import { Chip, SportIcon, durationLabel, isGoal, statusKey } from "../athlete-ui";
+import { flexRange, inWeekTray } from "@/lib/flex-range";
 
 const DAY_SHORT = ["lun", "mar", "mer", "jeu", "ven", "sam", "dim"];
 const PET = "#1b4b4f";
@@ -359,7 +360,7 @@ async function WeekView({ athleteId, offset, fromParam, toParam, today }: { athl
   // pour aider à choisir (autres séances, indisponibilités).
   const flexByWeek = (monday: string): FlexItem[] =>
     flex
-      .filter((w) => w.flex_week === monday)
+      .filter((w) => inWeekTray(w, monday))
       .map((w) => ({
         id: w.id,
         title: w.title,
@@ -370,6 +371,7 @@ async function WeekView({ athleteId, offset, fromParam, toParam, today }: { athl
         color: w.color || PET,
         date: w.flex_placed ? w.date : null,
         movable: true,
+        ...flexRange(w)!,
       }));
   const dayInfo = (dates: string[]): Record<string, DayInfo> =>
     Object.fromEntries(
@@ -431,7 +433,7 @@ async function WeekView({ athleteId, offset, fromParam, toParam, today }: { athl
                 items={flexByWeek(dates[0])}
                 days={dayInfo(dates)}
                 dayExtras={Object.fromEntries(
-                  dates.map((d) => [d, <CompactDayItems key={d} date={d} today={today} workouts={workouts.filter((w) => !w.flex_week || w.flex_week !== dates[0])} imports={imports} blocks={blocks} events={events} />])
+                  dates.map((d) => [d, <CompactDayItems key={d} date={d} today={today} workouts={workouts.filter((w) => !flexByWeek(dates[0]).some((f) => f.id === w.id))} imports={imports} blocks={blocks} events={events} />])
                 )}
               />
             ) : dates.map((date, idx) => {

@@ -53,6 +53,17 @@ export default async function EditWorkoutPage({ params }: { params: Promise<{ id
     circuit_id: b.circuit_id || undefined,
     circuit_rounds: b.circuit_rounds || undefined,
     circuit_rest_seconds: b.circuit_rest_seconds || undefined,
+    section_id: b.section_id || undefined,
+    section_title: b.section_title ?? undefined,
+    section_color: b.section_color || undefined,
+    links: (() => {
+      try {
+        const v = b.links_json ? JSON.parse(b.links_json) : [];
+        return Array.isArray(v) ? v : [];
+      } catch {
+        return [];
+      }
+    })(),
     sets:
       b.exerciseSets.length > 0
         ? b.exerciseSets.map((s: any) => ({
@@ -117,6 +128,8 @@ export default async function EditWorkoutPage({ params }: { params: Promise<{ id
             isDraft: !!workout.is_draft,
             flexWeek: workout.flex_week ?? null,
             flexPlaced: !!workout.flex_placed,
+            flexFrom: workout.flex_from ?? null,
+            flexTo: workout.flex_to ?? null,
           }}
           zones={zoneLabelsFor(latest)}
         />

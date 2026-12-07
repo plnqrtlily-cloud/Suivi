@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { placeFlexWorkoutAction } from "@/lib/actions";
 import { sportTone } from "@/lib/palette";
 import { sportIconPath } from "@/lib/sport-icons";
+import { periodLabel } from "@/lib/flex-range";
 
 // Séances « à placer » d'une semaine : le coach les prépare, l'athlète les
 // range dans sa semaine en les faisant glisser au doigt (ou à la souris) sur
@@ -26,6 +27,14 @@ export interface FlexItem {
   date: string | null;
   /** Encore déplaçable (séance pas encore renseignée). */
   movable: boolean;
+  /** Période proposée par le coach : la séance ne se place qu'entre ces deux jours. */
+  from?: string;
+  to?: string;
+}
+
+/** Le jour est-il dans la période où la séance peut être placée ? */
+function fits(i: FlexItem, date: string) {
+  return !i.from || !i.to || (date >= i.from && date <= i.to);
 }
 
 export interface DayInfo {
@@ -95,6 +104,10 @@ export function PlaceTray({
     const item = items.find((i) => i.id === id);
     setSelected(null);
     if (!item || !item.movable || item.date === date) return;
+    if (date && !fits(item, date)) {
+      setError(`« ${item.title} » ne peut se placer que ${periodLabel({ from: item.from!, to: item.to! })}`);
+      return;
+    }
     const before = items;
     setItems((prev) => prev.map((i) => (i.id === id ? { ...i, date } : i)));
     setLanded(id);
@@ -243,6 +256,10 @@ export function PlaceTray({
         <span className="min-w-0 flex-1">
           <span className={`block font-semibold text-ink ${compact ? "truncate text-[12px] leading-tight" : "line-clamp-2 text-[13.5px] leading-snug"}`}>{i.title}</span>
           <span className={`block truncate text-slate ${compact ? "text-[10.5px]" : "text-[12px]"}`}>{[i.sportLabel, minutes(i.durationMinutes)].filter(Boolean).join(" · ")}</span>
+          {/* Période plus courte (ou plus longue) que la semaine : on la rappelle. */}
+          {!compact && !i.date && i.from && i.to && !(i.from === dates[0] && i.to === dates[dates.length - 1]) && (
+            <span className="block text-[11.5px] font-semibold leading-tight text-moss-dark">{periodLabel({ from: i.from, to: i.to })}</span>
+          )}
         </span>
         {i.movable && !compact && (
           <svg width="14" height="14" viewBox="0 0 20 20" fill="#9aa39c" aria-hidden className="hidden flex-shrink-0 sm:block">
@@ -316,8 +333,11 @@ export function PlaceTray({
           {dates.map((date, idx) => {
             const placed = items.filter((i) => i.date === date);
             const info = days[date] ?? { busy: 0, unavailable: false };
-            const active = !!(dragging || sel);
-            const isOver = over === date;
+            const activeItem = dragging || sel;
+            // Jour hors de la période de la séance prise : on ne peut pas l'y poser.
+            const outside = !!activeItem && !fits(activeItem, date);
+            const active = !!activeItem && !outside;
+            const isOver = over === date && !outside;
             return (
               <div
                 key={date}
@@ -337,7 +357,7 @@ export function PlaceTray({
                     : active
                       ? "border-dashed border-[#1b4b4f]/45 bg-white"
                       : "border-line bg-white/80"
-                } ${info.unavailable && !isOver ? "bg-[repeating-linear-gradient(135deg,#f3ece6_0,#f3ece6_5px,#faf6f2_5px,#faf6f2_10px)]" : ""}`}
+                } ${info.unavailable && !isOver ? "bg-[repeating-linear-gradient(135deg,#f3ece6_0,#f3ece6_5px,#faf6f2_5px,#faf6f2_10px)]" : ""} ${outside ? "opacity-40" : ""}`}
               >
                 <span className={`flex w-9 flex-shrink-0 flex-col items-center leading-tight ${date === today ? "text-[#a4492a]" : "text-slate"}`}>
                   <span className="text-[10.5px] font-bold uppercase">{DOW[idx]}</span>
@@ -348,7 +368,7 @@ export function PlaceTray({
                   {dayExtras?.[date]}
                   {placed.length === 0 && !hasExtra(date) && (
                     <span className={`text-[11.5px] ${isOver ? "font-semibold text-moss-dark" : "text-[#9aa39c]"}`}>
-                      {isOver ? (vous ? "Déposez ici" : "Dépose ici") : info.unavailable ? "Indispo" : info.busy ? `${info.busy} autre${info.busy > 1 ? "s" : ""} séance${info.busy > 1 ? "s" : ""}` : active ? "+" : "Libre"}
+                      {isOver ? (vous ? "Déposez ici" : "Dépose ici") : outside ? "Hors période" : info.unavailable ? "Indispo" : info.busy ? `${info.busy} autre${info.busy > 1 ? "s" : ""} séance${info.busy > 1 ? "s" : ""}` : active ? "+" : "Libre"}
                     </span>
                   )}
                 </div>

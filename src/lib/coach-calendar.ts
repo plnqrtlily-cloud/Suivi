@@ -39,6 +39,7 @@ import type {
   CalComment,
   EntryStatus,
 } from "./coach-calendar-types";
+import { flexRange, inWeekTray } from "./flex-range";
 
 const SPORT_LABELS: Record<string, string> = {
   running: "Course à pied",
@@ -392,7 +393,7 @@ export async function loadCalendarWeeks(params: {
       done,
       total,
       toPlace: flex
-        .filter((w) => w.flex_week === wk[0].date)
+        .filter((w) => inWeekTray(w, wk[0].date))
         .map((w) => ({
           id: w.id,
           title: w.title,
@@ -403,6 +404,7 @@ export async function loadCalendarWeeks(params: {
           color: w.color || "#1b4b4f",
           date: w.flex_placed ? w.date : null,
           movable: true,
+          ...flexRange(w)!,
         })),
       disciplines: Object.keys(disc)
         .sort((a, b) => disc[b] - disc[a])

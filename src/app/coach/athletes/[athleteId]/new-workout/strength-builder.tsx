@@ -1,12 +1,14 @@
 "use client";
 
-import { PART_COLORS, type BlockPart } from "@/lib/block-parts";
+import { BLOCK_THEME_SUGGESTIONS, BLOCK_PALETTE, blockTypeForTheme, nextBlockColor, paletteFor, partColors, partOf, seriesShade } from "@/lib/block-parts";
 import { resourceFileUrl } from "@/lib/exercise-animations";
 import { useState } from "react";
-import { Button, SelectField } from "@/components/ui";
+import { Button } from "@/components/ui";
 import { COMMON_EXERCISES } from "@/lib/exercise-library";
 import { ExerciseSearchField, ResourceSearchField } from "./library-search";
 import { normalizeSearch } from "@/lib/search-text";
+import { safeUrl } from "@/components/linkify";
+import { LinkIcon, linkHost } from "@/components/exercise-links";
 import type { TrainingQuality } from "@/lib/actions";
 import { computeVolume, formatSeconds, resolveLoadKg } from "@/lib/strength-volume";
 
@@ -52,27 +54,9 @@ const EXERCISE_TYPE_SUGGESTIONS = [
   "Retour au calme",
 ];
 
-// La qualité travaillée ne concerne que le corps de séance : c'est là qu'on
-// pilote force max, explosivité ou force-endurance. L'échauffement et le
-// retour au calme n'ont pas à porter cette intention.
-const QUALITY_GROUP_TITLE = "Corps de séance";
 
-const QUALITY_OPTIONS: { value: TrainingQuality; label: string }[] = [
-  { value: "force_max", label: "Force maximale" },
-  { value: "explosivite", label: "Explosivité / puissance" },
-  { value: "force_endurance", label: "Force-endurance" },
-  { value: "cardio", label: "Cardio / conditionnement" },
-];
-
-// Repères de prescription par qualité (périodisation classique Bompa/NSCA) :
-// les valeurs suggérées changent selon ce qu'on cherche à développer.
-const QUALITY_HINTS: Record<TrainingQuality | "default", { reps: string; load: string; rest: string }> = {
-  force_max: { reps: "1-5", load: "85-95", rest: "180" },
-  explosivite: { reps: "1-6", load: "30-60", rest: "180" },
-  force_endurance: { reps: "15-30", load: "40-60", rest: "45" },
-  cardio: { reps: "30", load: "—", rest: "60" },
-  default: { reps: "8-10", load: "70", rest: "90" },
-};
+// Exemples affichés dans les champs vides (répétitions, charge).
+const HINT = { reps: "8-10", load: "70", rest: "90" };
 
 export interface SetRow {
   reps: string;
@@ -94,6 +78,12 @@ export interface BlockRow {
   tempo?: string;
   /** Type d'exercice en texte libre (« Exercice principal », « Unilatéral »…). */
   exercise_type?: string;
+  /** Bloc libre (thématique et couleur choisies par le coach). */
+  section_id?: string;
+  section_title?: string;
+  section_color?: string;
+  /** Liens cliquables (vidéo, article…) ajoutés par le coach. */
+  links?: string[];
   /** Exercices partageant cet identifiant = une même série. */
   circuit_id?: string;
   /** Nombre de fois que la série est répétée. */
@@ -155,7 +145,11 @@ export function StrengthBuilder({
   initialBlocks?: BlockRow[];
   exerciseMaxes?: Record<string, number>;
 }) {
-  const [rows, setRows] = useState<BlockRow[]>(initialBlocks ?? []);
+  // Blocs libres : le coach en ajoute autant qu'il veut, leur donne une
+  // thématique et chacun a sa couleur. Une ancienne séance (parties fixes)
+  // est reprise en un bloc par partie.
+  const [sections, setSections] = useState<SectionMeta[]>(() => initSections(initialBlocks ?? []));
+  const [rows, setRows] = useState<BlockRow[]>(() => (initialBlocks ?? []).map((r) => ({ ...r, section_id: r.section_id || legacySectionId(r.block_type) })));
   const [reorderMode, setReorderMode] = useState<Record<string, boolean>>({});
   const [draggedKey, setDraggedKey] = useState<string | null>(null);
   const [dragOverKey, setDragOverKey] = useState<string | null>(null);
@@ -164,31 +158,71 @@ export function StrengthBuilder({
   const suggestions = [...new Set([...exerciseHistory, ...COMMON_EXERCISES])].sort();
   const volume = computeVolume(rows, exerciseMaxes ?? {});
 
-  function update(next: BlockRow[]) {
-    setRows(next);
-    onChange(next);
+  function update(next: BlockRow[], nextSections: SectionMeta[] = sections) {
+    const ordered = orderBySections(next, nextSections);
+    setRows(ordered);
+    if (nextSections !== sections) setSections(nextSections);
+    onChange(withSectionMeta(ordered, nextSections));
+  }
+
+  function addBlock() {
+    const id = crypto.randomUUID();
+    const meta: SectionMeta = { id, title: "", color: nextBlockColor(sections.map((x) => x.color)) };
+    update([...rows, { ...newExercise("main", crypto.randomUUID(), 3, 90), section_id: id }], [...sections, meta]);
+  }
+
+  function updateSection(id: string, patch: Partial<SectionMeta>) {
+    update(rows, sections.map((x) => (x.id === id ? { ...x, ...patch } : x)));
+  }
+
+  function moveSection(id: string, dir: -1 | 1) {
+    const i = sections.findIndex((x) => x.id === id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= sections.length) return;
+    const next = [...sections];
+    [next[i], next[j]] = [next[j], next[i]];
+    update(rows, next);
+  }
+
+  function removeSection(id: string) {
+    const n = rows.filter((r) => r.section_id === id && r.exercise_name.trim()).length;
+    if (n && !confirm(`Supprimer ce bloc et ses ${n} exercice${n > 1 ? "s" : ""} ?`)) return;
+    update(
+      rows.filter((r) => r.section_id !== id),
+      sections.filter((x) => x.id !== id)
+    );
+  }
+
+  function cycleColor(id: string) {
+    const cur = sections.find((x) => x.id === id);
+    if (!cur) return;
+    const i = BLOCK_PALETTE.findIndex((p) => p.color === cur.color.toLowerCase());
+    updateSection(id, { color: BLOCK_PALETTE[(i + 1) % BLOCK_PALETTE.length].color });
   }
 
   function updateRow(key: string, patch: Partial<BlockRow>) {
     update(rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   }
 
+  // Une prescription par exercice. Les anciennes séances peuvent avoir
+  // plusieurs séries détaillées (une ligne par série) : la modification
+  // s'applique à chacune, sans en supprimer aucune.
   function updateSet(key: string, patch: Partial<SetRow>) {
-    update(rows.map((r) => (r.key === key ? { ...r, sets: [{ ...r.sets[0], ...patch }] } : r)));
+    update(rows.map((r) => (r.key === key ? { ...r, sets: (r.sets.length ? r.sets : [emptySet()]).map((st) => ({ ...st, ...patch })) } : r)));
   }
 
   /** Une série = un groupe d'exercices répété N fois, avec sa récup propre. */
-  function addSeries(blockType: string) {
+  function addSeries(sectionId: string) {
     const seriesId = crypto.randomUUID();
-    update([...rows, newExercise(blockType, seriesId, 3, 90)]);
+    update([...rows, { ...newExercise("main", seriesId, 3, 90), section_id: sectionId }]);
   }
 
-  function addExerciseToSeries(seriesId: string, blockType: string, rounds: number, rest: number) {
+  function addExerciseToSeries(seriesId: string, sectionId: string, rounds: number, rest: number) {
     // Insérer juste après le dernier exercice de cette série, pour que l'ordre
     // affiché corresponde à l'ordre d'exécution.
     const lastIdx = rows.map((r) => r.circuit_id).lastIndexOf(seriesId);
     const next = [...rows];
-    next.splice(lastIdx + 1, 0, newExercise(blockType, seriesId, rounds, rest));
+    next.splice(lastIdx + 1, 0, { ...newExercise("main", seriesId, rounds, rest), section_id: sectionId });
     update(next);
   }
 
@@ -231,8 +265,8 @@ export function StrengthBuilder({
   // Séries lettrées A, B, C… dans l'ordre d'affichage, exercices A1, A2… :
   // la notation des superséries qu'on retrouve dans la plupart des outils.
   const letters = new Map<string, string>();
-  for (const group of BLOCK_GROUPS) {
-    for (const row of rows.filter((r) => group.types.some((t) => t.value === r.block_type))) {
+  for (const sec of sections) {
+    for (const row of rows.filter((r) => r.section_id === sec.id)) {
       const id = row.circuit_id || row.key;
       if (!letters.has(id)) letters.set(id, String.fromCharCode(65 + (letters.size % 26)));
     }
@@ -280,9 +314,16 @@ export function StrengthBuilder({
         </div>
       )}
 
-      {BLOCK_GROUPS.map((group) => {
-        const groupRows = rows.filter((r) => group.types.some((t) => t.value === r.block_type));
-        const allowsQuality = group.title === QUALITY_GROUP_TITLE;
+      {sections.length === 0 && (
+        <p className="rounded-2xl border border-dashed border-line bg-white px-4 py-4 text-sm text-ink-soft">
+          Ajoute un bloc, donne-lui sa thématique (échauffement, corps de séance…), puis des séries et leurs exercices. Plusieurs exercices dans une même
+          série = un circuit.
+        </p>
+      )}
+
+      {sections.map((sec, secIdx) => {
+        const groupRows = rows.filter((r) => r.section_id === sec.id);
+        const pc = paletteFor(sec.color);
 
         // Regrouper les exercices consécutifs d'une même série.
         const series: { id: string; rows: BlockRow[] }[] = [];
@@ -295,25 +336,54 @@ export function StrengthBuilder({
 
         return (
           <div
-            key={group.title}
-            className="rounded-2xl border border-l-[5px] p-4"
-            style={{ borderColor: PART_COLORS[group.title as BlockPart]?.line, borderLeftColor: PART_COLORS[group.title as BlockPart]?.color, background: PART_COLORS[group.title as BlockPart]?.bg }}
+            key={sec.id}
+            className="rounded-2xl border border-l-[6px] p-4"
+            style={{ borderColor: pc.line, borderLeftColor: pc.color, background: pc.bg }}
           >
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-base font-bold" style={{ color: PART_COLORS[group.title as BlockPart]?.color }}>{group.title}</h3>
-              <div className="flex gap-2">
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => cycleColor(sec.id)}
+                title="Changer la couleur du bloc"
+                aria-label="Changer la couleur du bloc"
+                className="h-7 w-7 shrink-0 rounded-full border-2 border-white shadow-sm"
+                style={{ background: pc.color }}
+              />
+              <span className="text-[13px] font-bold uppercase tracking-wider" style={{ color: pc.color }}>
+                Bloc {secIdx + 1}
+              </span>
+              <input
+                list="block-theme-suggestions"
+                value={sec.title}
+                onChange={(e) => updateSection(sec.id, { title: e.target.value })}
+                placeholder="Thématique : échauffement, corps de séance…"
+                maxLength={60}
+                aria-label={`Thématique du bloc ${secIdx + 1}`}
+                className="min-w-[200px] flex-1 rounded-md border bg-white px-3 py-2 text-[15px] font-semibold text-ink outline-none focus:border-moss"
+                style={{ borderColor: pc.line }}
+              />
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button type="button" onClick={() => moveSection(sec.id, -1)} disabled={secIdx === 0} title="Monter le bloc" className="rounded border border-line bg-white px-2 py-1.5 text-xs text-ink-soft hover:border-moss disabled:opacity-30">
+                  ↑
+                </button>
+                <button type="button" onClick={() => moveSection(sec.id, 1)} disabled={secIdx === sections.length - 1} title="Descendre le bloc" className="rounded border border-line bg-white px-2 py-1.5 text-xs text-ink-soft hover:border-moss disabled:opacity-30">
+                  ↓
+                </button>
                 {groupRows.length > 1 && (
                   <Button
                     type="button"
-                    variant={reorderMode[group.title] ? "primary" : "secondary"}
-                    onClick={() => setReorderMode((m) => ({ ...m, [group.title]: !m[group.title] }))}
+                    variant={reorderMode[sec.id] ? "primary" : "secondary"}
+                    onClick={() => setReorderMode((m) => ({ ...m, [sec.id]: !m[sec.id] }))}
                   >
-                    {reorderMode[group.title] ? "Terminé" : "↕ Réorganiser"}
+                    {reorderMode[sec.id] ? "Terminé" : "↕ Réorganiser"}
                   </Button>
                 )}
-                <Button type="button" variant="secondary" onClick={() => addSeries(group.types[0].value)}>
+                <Button type="button" variant="secondary" onClick={() => addSeries(sec.id)}>
                   + Série
                 </Button>
+                <button type="button" onClick={() => removeSection(sec.id)} aria-label="Supprimer le bloc" title="Supprimer le bloc" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-paper text-slate hover:text-clay">
+                  ×
+                </button>
               </div>
             </div>
 
@@ -321,7 +391,7 @@ export function StrengthBuilder({
               <p className="text-sm text-slate">Aucune série — ajoutez-en une pour commencer.</p>
             )}
 
-            {reorderMode[group.title] ? (
+            {reorderMode[sec.id] ? (
               <ul className="flex flex-col gap-1.5">
                 {groupRows.map((row) => (
                   <li
@@ -355,16 +425,18 @@ export function StrengthBuilder({
               </ul>
             ) : (
               <div className="flex flex-col gap-4">
-                {series.map((s) => {
+                {series.map((s, sIdx) => {
                   const rounds = s.rows[0]?.circuit_rounds ?? 1;
                   const seriesRest = s.rows[0]?.circuit_rest_seconds ?? 0;
                   const seriesId = s.rows[0]?.circuit_id;
+                  // Dégradé de la couleur du bloc, série après série.
+                  const shade = seriesShade(pc.color, sIdx, series.length);
 
                   return (
-                    <div key={s.id} className="rounded-xl border border-paper-dim bg-white p-3">
+                    <div key={s.id} className="rounded-xl border border-l-[5px] p-3" style={{ background: shade.bg, borderColor: shade.border, borderLeftColor: shade.accent }}>
                       {/* Niveau SÉRIE : combien de fois, et récup entre chaque passage */}
                       <div className="mb-3 flex flex-wrap items-center gap-2">
-                        <span className="mr-1 text-sm font-bold text-ink">Série {letterOf(s.id)}</span>
+                        <span className="mr-1 text-sm font-bold" style={{ color: pc.color }}>Série {letterOf(s.id)}</span>
                         <label className="flex items-center gap-1 text-xs text-ink-soft">
                           <input
                             type="number"
@@ -372,24 +444,20 @@ export function StrengthBuilder({
                             max={30}
                             value={rounds}
                             onChange={(e) => seriesId && updateSeries(seriesId, { circuit_rounds: Number(e.target.value) })}
-                            className="w-14 rounded border border-line px-2 py-1 text-sm"
+                            className="w-14 rounded border border-line bg-white px-2 py-1 text-sm"
                           />
                           tours
                         </label>
-                        <label className="flex items-center gap-1 text-xs text-ink-soft">
+                        <span className="flex items-center gap-1 text-xs text-ink-soft">
                           récup entre tours
-                          <input
-                            type="number"
-                            min={0}
-                            value={seriesRest || ""}
-                            onChange={(e) =>
-                              seriesId && updateSeries(seriesId, { circuit_rest_seconds: Number(e.target.value) })
-                            }
-                            placeholder="90"
-                            className="w-16 rounded border border-line px-2 py-1 text-sm"
+                          <RestInput
+                            seconds={seriesRest || 0}
+                            onChange={(sec) => seriesId && updateSeries(seriesId, { circuit_rest_seconds: sec })}
+                            label="Récupération entre tours"
+                            placeholderMin="1"
+                            placeholderSec="30"
                           />
-                          s
-                        </label>
+                        </span>
                         <button
                           type="button"
                           onClick={() => seriesId && removeSeries(seriesId)}
@@ -403,15 +471,15 @@ export function StrengthBuilder({
                       {/* Niveau EXERCICE */}
                       <div className="flex flex-col gap-3">
                         {s.rows.map((row, rowIdx) => {
-                          const hint = QUALITY_HINTS[row.training_quality || "default"];
+                          const hint = HINT;
                           const set = row.sets[0] ?? emptySet();
                           const maxKg = exerciseMaxes?.[row.exercise_name];
                           const preview = loadPreview(set.load, maxKg);
                           const resource = attachable.find((r) => r.id === row.resource_id);
 
                           return (
-                            <div key={row.key} className="rounded-xl border border-paper-dim bg-[#fafbfb] p-3">
-                              <p className="mb-2 text-[13px] font-bold text-[#5b8a8c]">{letterOf(s.id)}{rowIdx + 1}</p>
+                            <div key={row.key} className="rounded-xl border bg-white p-3" style={{ borderColor: shade.border }}>
+                              <p className="mb-2 text-[13px] font-bold" style={{ color: pc.color }}>{letterOf(s.id)}{rowIdx + 1}</p>
                               <div className="mb-2 grid grid-cols-1 gap-2 sm:grid-cols-12">
                                 <div className="sm:col-span-4">
                                   {/* Texte libre : le coach nomme le type comme il l'entend
@@ -422,7 +490,7 @@ export function StrengthBuilder({
                                       list="exercise-type-suggestions"
                                       value={row.exercise_type ?? ""}
                                       onChange={(e) => updateRow(row.key, { exercise_type: e.target.value })}
-                                      placeholder={group.types[0]?.label ?? "ex. Exercice principal"}
+                                      placeholder="ex. Exercice principal"
                                       maxLength={60}
                                       className="rounded-md border border-line bg-white px-3 py-2.5 text-[15px] text-ink outline-none focus:border-moss"
                                     />
@@ -469,31 +537,14 @@ export function StrengthBuilder({
                                   <button
                                     type="button"
                                     onClick={() => removeExercise(row.key)}
-                                    className="text-xs text-clay hover:underline"
+                                    aria-label="Retirer l'exercice"
+                                    title="Retirer l'exercice"
+                                    className="ml-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-paper text-slate hover:text-clay"
                                   >
-                                    Retirer
+                                    ×
                                   </button>
                                 </div>
                               </div>
-
-                              {allowsQuality && (
-                                <div className="mb-2">
-                                  <SelectField
-                                    label="Qualité travaillée"
-                                    value={row.training_quality}
-                                    onChange={(e) =>
-                                      updateRow(row.key, { training_quality: e.target.value as TrainingQuality | "" })
-                                    }
-                                  >
-                                    <option value="">Non précisée</option>
-                                    {QUALITY_OPTIONS.map((q) => (
-                                      <option key={q.value} value={q.value}>
-                                        {q.label}
-                                      </option>
-                                    ))}
-                                  </SelectField>
-                                </div>
-                              )}
 
                               {/* Prescription : répétitions ou durée, charge, récup, RPE, RIR */}
                               <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -556,17 +607,17 @@ export function StrengthBuilder({
                                   {preview && <span className="text-[10px] text-moss-dark">{preview}</span>}
                                 </label>
 
-                                <label className="flex flex-col gap-1 text-xs">
-                                  <span className="font-medium text-ink-soft">Récup. après (s)</span>
-                                  <input
-                                    type="number"
-                                    min={0}
-                                    value={set.restSeconds}
-                                    onChange={(e) => updateSet(row.key, { restSeconds: e.target.value })}
-                                    placeholder="0 = enchaîné"
-                                    className="rounded border border-line px-2 py-1.5 text-sm"
+                                <div className="flex flex-col gap-1 text-xs">
+                                  <span className="font-medium text-ink-soft">Récup. après</span>
+                                  <RestInput
+                                    seconds={Number(set.restSeconds) || 0}
+                                    onChange={(sec) => updateSet(row.key, { restSeconds: sec ? String(sec) : "" })}
+                                    label="Récupération après l'exercice"
+                                    placeholderMin="0"
+                                    placeholderSec="0"
                                   />
-                                </label>
+                                  <span className="text-[10px] text-slate">vide ou 0 = enchaîné</span>
+                                </div>
 
                                 <label className="flex flex-col gap-1 text-xs">
                                   <span className="font-medium text-ink-soft">RPE</span>
@@ -595,6 +646,12 @@ export function StrengthBuilder({
                                 </label>
                               </div>
 
+                              <input
+                                value={row.notes}
+                                onChange={(e) => updateRow(row.key, { notes: e.target.value })}
+                                placeholder="Consigne technique (facultatif)"
+                                className="mt-2 w-full rounded border border-line px-2 py-1.5 text-sm"
+                              />
                               {/* Ressource de la bibliothèque : aperçu immédiat de ce
                                   qui est attendu, plutôt qu'un nom d'exercice seul. */}
                               <div className="mt-2 flex flex-wrap items-end gap-3">
@@ -619,12 +676,7 @@ export function StrengthBuilder({
                                 )}
                               </div>
 
-                              <input
-                                value={row.notes}
-                                onChange={(e) => updateRow(row.key, { notes: e.target.value })}
-                                placeholder="Consigne technique (facultatif)"
-                                className="mt-2 w-full rounded border border-line px-2 py-1.5 text-sm"
-                              />
+                              <LinksField links={row.links ?? []} onChange={(links) => updateRow(row.key, { links })} />
                             </div>
                           );
                         })}
@@ -633,7 +685,7 @@ export function StrengthBuilder({
                       {seriesId && (
                         <button
                           type="button"
-                          onClick={() => addExerciseToSeries(seriesId, group.types[0].value, rounds, seriesRest)}
+                          onClick={() => addExerciseToSeries(seriesId, sec.id, rounds, seriesRest)}
                           className="mt-3 text-xs font-medium text-moss-dark hover:underline"
                         >
                           + Exercice dans cette série
@@ -647,7 +699,124 @@ export function StrengthBuilder({
           </div>
         );
       })}
+
+      <button
+        type="button"
+        onClick={addBlock}
+        className="rounded-2xl border-2 border-dashed border-moss/40 bg-white px-4 py-3 text-[15px] font-bold text-moss-dark hover:border-moss hover:bg-moss/5"
+      >
+        + Ajouter un bloc
+      </button>
+      <datalist id="block-theme-suggestions">
+        {BLOCK_THEME_SUGGESTIONS.map((t) => (
+          <option key={t} value={t} />
+        ))}
+      </datalist>
     </div>
+  );
+}
+
+/**
+ * Liens cliquables d'un exercice (vidéo, article…) : l'athlète les verra
+ * seulement sous forme de logo de lien, à côté du nom de l'exercice.
+ */
+function LinksField({ links, onChange }: { links: string[]; onChange: (links: string[]) => void }) {
+  const [draft, setDraft] = useState("");
+  const [error, setError] = useState(false);
+  function add() {
+    const url = safeUrl(draft);
+    if (!url) return setError(true);
+    if (!links.includes(url)) onChange([...links, url].slice(0, 10));
+    setDraft("");
+    setError(false);
+  }
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+      {links.map((url) => (
+        <span key={url} className="inline-flex max-w-[260px] items-center gap-1.5 rounded-full bg-moss/10 py-1 pl-2 pr-1 text-[12px] text-moss-dark" title={url}>
+          <LinkIcon size={14} />
+          <span className="truncate">{linkHost(url)}</span>
+          <button type="button" onClick={() => onChange(links.filter((l) => l !== url))} aria-label={`Retirer le lien ${linkHost(url)}`} className="flex h-5 w-5 items-center justify-center rounded-full hover:bg-moss/20">
+            ×
+          </button>
+        </span>
+      ))}
+      <span className="inline-flex min-w-[220px] flex-1 items-center gap-1.5">
+        <span className="text-slate">
+          <LinkIcon size={15} />
+        </span>
+        <input
+          type="text"
+          inputMode="url"
+          value={draft}
+          onChange={(e) => {
+            setDraft(e.target.value);
+            setError(false);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              if (draft.trim()) add();
+            }
+          }}
+          placeholder="Ajouter un lien (vidéo, article…)"
+          aria-label="Ajouter un lien à l'exercice"
+          className={`min-w-0 flex-1 rounded border px-2 py-1.5 text-sm ${error ? "border-clay" : "border-line"}`}
+        />
+        <button type="button" onClick={add} disabled={!draft.trim()} className="rounded border border-line bg-white px-2.5 py-1.5 text-xs font-semibold text-ink-soft hover:border-moss disabled:opacity-40">
+          Ajouter
+        </button>
+      </span>
+      {error && <span className="w-full text-[12px] text-clay">Adresse invalide : colle un lien complet (https://…).</span>}
+    </div>
+  );
+}
+
+/**
+ * Récupération en minutes et secondes (enregistrée en secondes) : « 1 min 30 »
+ * plutôt que « 90 » à convertir de tête.
+ */
+function RestInput({
+  seconds,
+  onChange,
+  label,
+  placeholderMin,
+  placeholderSec,
+}: {
+  seconds: number;
+  onChange: (seconds: number) => void;
+  label: string;
+  placeholderMin?: string;
+  placeholderSec?: string;
+}) {
+  const m = Math.floor((seconds || 0) / 60);
+  const sec = (seconds || 0) % 60;
+  const num = (v: string) => Math.max(0, Math.floor(Number(v) || 0));
+  const cls = "w-12 rounded border border-line bg-white px-1.5 py-1.5 text-center text-sm";
+  return (
+    <span className="inline-flex items-center gap-1 text-xs text-ink-soft" role="group" aria-label={label}>
+      <input
+        type="number"
+        min={0}
+        value={seconds ? String(m) : ""}
+        onChange={(e) => onChange(num(e.target.value) * 60 + sec)}
+        placeholder={placeholderMin}
+        aria-label={`${label} : minutes`}
+        className={cls}
+      />
+      min
+      <input
+        type="number"
+        min={0}
+        max={59}
+        value={seconds ? String(sec) : ""}
+        onChange={(e) => onChange(m * 60 + Math.min(59, num(e.target.value)))}
+        placeholder={placeholderSec}
+        aria-label={`${label} : secondes`}
+        className={cls}
+      />
+      s
+    </span>
   );
 }
 
@@ -682,14 +851,56 @@ function DurationField({ value, onChange }: { value: string; onChange: (v: strin
   );
 }
 
+// ---------- Blocs libres : métadonnées et ordre ----------
+
+export interface SectionMeta {
+  id: string;
+  title: string;
+  color: string;
+}
+
+function legacySectionId(blockType: string): string {
+  return `part:${partOf(blockType)}`;
+}
+
+/** Blocs d'une séance existante : ses blocs libres, ou un bloc par ancienne partie. */
+function initSections(rows: BlockRow[]): SectionMeta[] {
+  const out: SectionMeta[] = [];
+  for (const r of rows) {
+    const id = r.section_id || legacySectionId(r.block_type);
+    if (out.some((x) => x.id === id)) continue;
+    out.push(
+      r.section_id
+        ? { id, title: r.section_title ?? "", color: r.section_color || BLOCK_PALETTE[out.length % BLOCK_PALETTE.length].color }
+        : { id, title: partOf(r.block_type), color: partColors(r.block_type).color }
+    );
+  }
+  return out;
+}
+
+/** Exercices regroupés bloc par bloc, dans l'ordre des blocs (ordre interne conservé). */
+function orderBySections(rows: BlockRow[], sections: SectionMeta[]): BlockRow[] {
+  const idx = new Map(sections.map((x, i) => [x.id, i]));
+  return [...rows].sort((a, b) => (idx.get(a.section_id ?? "") ?? 999) - (idx.get(b.section_id ?? "") ?? 999));
+}
+
+/** Thématique, couleur et type technique recopiés sur chaque exercice du bloc. */
+function withSectionMeta(rows: BlockRow[], sections: SectionMeta[]): BlockRow[] {
+  const byId = new Map(sections.map((x) => [x.id, x]));
+  return rows.map((r) => {
+    const sec = byId.get(r.section_id ?? "");
+    if (!sec) return r;
+    return { ...r, section_title: sec.title.trim(), section_color: sec.color, block_type: blockTypeForTheme(sec.title, r.block_type) };
+  });
+}
+
 /**
- * Trie les blocs dans l'ordre canonique des groupes (échauffement -> corps de
- * séance -> gainage -> retour au calme) plutôt que dans leur ordre d'ajout.
- * Tri stable : l'ordre à l'intérieur d'un groupe, et donc d'une série, est
- * conservé.
+ * Ordre d'enregistrement : bloc par bloc, dans l'ordre choisi par le coach
+ * (les exercices d'un même bloc sont déjà contigus). Tri stable.
  */
 export function sortBlocksByGroupOrder(blocks: BlockRow[]): BlockRow[] {
-  const groupIndexOf = (blockType: string) =>
-    BLOCK_GROUPS.findIndex((g) => g.types.some((t) => t.value === blockType));
-  return [...blocks].sort((a, b) => groupIndexOf(a.block_type) - groupIndexOf(b.block_type));
+  const keyOf = (b: BlockRow) => b.section_id || legacySectionId(b.block_type);
+  const order: string[] = [];
+  for (const b of blocks) if (!order.includes(keyOf(b))) order.push(keyOf(b));
+  return [...blocks].sort((a, b) => order.indexOf(keyOf(a)) - order.indexOf(keyOf(b)));
 }

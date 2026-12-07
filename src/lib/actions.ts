@@ -54,6 +54,7 @@ import { isTeamSport, isValidPosition } from "./team-sports";
 import { EFFORT_TEST_CATALOG } from "./effort-tests";
 import { BODY_PARTS, INJURY_TYPES, injuryLabel } from "./injury-catalog";
 import { PROFILE_DOMAINS, QUALITY_BASE, QUALITY_LIBRARY, type ProfileDomain } from "./performance-profile";
+import { addDaysISO, flexRange, mondayOfISO, periodLabel, type Period } from "./flex-range";
 
 // ---------- AUTH ----------
 
@@ -343,7 +344,43 @@ export interface BlockInput {
   circuit_rounds?: number;
   /** Récupération entre deux passages de la série, en secondes. */
   circuit_rest_seconds?: number;
+  /** Bloc libre : identifiant, thématique et couleur choisies par le coach. */
+  section_id?: string;
+  section_title?: string;
+  section_color?: string;
+  /** Liens cliquables (vidéo, article…) ajoutés par le coach sur l'exercice. */
+  links?: string[];
   sets?: SetInput[];
+}
+
+/** Liens d'un exercice : http(s) seulement, 10 au plus, dédoublonnés. */
+function linksJson(links: string[] | undefined): string | null {
+  const ok: string[] = [];
+  for (const raw of links ?? []) {
+    let s = String(raw || "").trim().slice(0, 500);
+    if (/^www\./i.test(s)) s = `https://${s}`;
+    try {
+      const u = new URL(s);
+      if ((u.protocol === "http:" || u.protocol === "https:") && !ok.includes(u.toString())) ok.push(u.toString());
+    } catch {
+      // Adresse illisible : ignorée.
+    }
+  }
+  return ok.length ? JSON.stringify(ok.slice(0, 10)) : null;
+}
+
+function parseLinksJson(json: string | null | undefined): string[] | undefined {
+  if (!json) return undefined;
+  try {
+    const v = JSON.parse(json);
+    return Array.isArray(v) ? v.filter((x) => typeof x === "string") : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function cleanHexColor(c: string | undefined): string | null {
+  return /^#[0-9a-fA-F]{6}$/.test(c ?? "") ? c!.toLowerCase() : null;
 }
 
 function clampRpe(v: number | undefined): number | null {
@@ -369,19 +406,40 @@ export async function createWorkoutAction(params: {
   plannedRpe?: number;
   planJson?: string;
   /**
-   * Séance « à placer » : `dates` contient alors les lundis des semaines
-   * choisies ; l'athlète placera chaque séance sur le jour de son choix.
+   * Ancienne forme des séances « à placer » : `dates` contient alors les
+   * lundis des semaines choisies (une séance à placer par semaine).
    */
   toPlace?: boolean;
+  /**
+   * Séances « à placer » : une par période ; l'athlète la place le jour de son
+   * choix dans la période. Peut s'ajouter à des jours fixés (`dates`).
+   */
+  periods?: Period[];
 }) {
   const user = await getCurrentUser();
   if (!user || user.role !== "coach") throw new Error("Non autorisé.");
   if (!(await isCoachLinkedToAthlete(user.id, params.athleteId))) {
     throw new Error("Ce coach n'est pas lié à cet athlète.");
   }
-  if (!params.dates.length) throw new Error(params.toPlace ? "Choisissez au moins une semaine." : "Choisissez au moins un jour.");
-  const toPlace = !!params.toPlace;
-  if (toPlace) params = { ...params, dates: [...new Set(params.dates.map(mondayOf))] };
+  // Jours fixés d'un côté, périodes « à placer » de l'autre.
+  const fixedDates = params.toPlace ? [] : [...new Set(params.dates)].sort();
+  const periods: Period[] = [
+    ...(params.toPlace ? [...new Set(params.dates.map(mondayOf))].map((m) => ({ from: m, to: addDaysISO(m, 6) })) : []),
+    ...(params.periods ?? []),
+  ];
+  for (const d of fixedDates) if (!DATE_ONLY_RE.test(d)) throw new Error("Date invalide.");
+  for (const p of periods) {
+    if (!DATE_ONLY_RE.test(p.from) || !DATE_ONLY_RE.test(p.to) || p.from > p.to) throw new Error("Période invalide.");
+    if (p.to > addDaysISO(p.from, 92)) throw new Error("Une période à placer dure trois mois au plus.");
+  }
+  if (!fixedDates.length && !periods.length) throw new Error("Choisissez au moins un jour ou une période dans le calendrier.");
+  // Une ligne par séance créée : jour fixé, ou période à placer (en attente
+  // dans le bac, date = premier jour de la période).
+  const entries = [
+    ...fixedDates.map((date) => ({ date, period: null as Period | null })),
+    ...periods.map((p) => ({ date: p.from, period: p as Period | null })),
+  ];
+  const toPlace = !fixedDates.length;
 
   // Essai automatique terminé (cf. src/lib/billing.ts) : le reste de l'app
   // reste utilisable, seule la création de nouvelles séances est bloquée
@@ -416,7 +474,7 @@ export async function createWorkoutAction(params: {
   const color = params.color || "#1B4B4F";
 
   const workoutIds = await Promise.all(
-    params.dates.map(async (date) => {
+    entries.map(async ({ date, period }) => {
       const workoutId = randomUUID();
       // Une seule transaction par date (au lieu d'un aller-retour réseau par
       // ligne) : sur une base Turso distante, une séance avec plusieurs blocs
@@ -424,8 +482,8 @@ export async function createWorkoutAction(params: {
       // le clic perceptiblement lent. Cf. dbBatch dans src/lib/db.ts.
       const statements: { sql: string; args: any[] }[] = [
         {
-          sql: `INSERT INTO workouts (id, coach_id, athlete_id, sport, category, priority, title, date, time, duration_minutes, description, color, intervals_json, links_json, is_draft, planned_rpe, plan_json, flex_week, flex_placed)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          sql: `INSERT INTO workouts (id, coach_id, athlete_id, sport, category, priority, title, date, time, duration_minutes, description, color, intervals_json, links_json, is_draft, planned_rpe, plan_json, flex_week, flex_placed, flex_from, flex_to)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           args: [
             workoutId,
             user.id,
@@ -444,8 +502,10 @@ export async function createWorkoutAction(params: {
             params.isDraft ? 1 : 0,
             clampRpe(params.plannedRpe),
             params.planJson || null,
-            toPlace ? date : null,
-            toPlace ? 0 : null,
+            period ? mondayOfISO(period.from) : null,
+            period ? 0 : null,
+            period ? period.from : null,
+            period ? period.to : null,
           ],
         },
       ];
@@ -453,8 +513,8 @@ export async function createWorkoutAction(params: {
       resolvedBlocks.forEach((b, idx) => {
         const blockId = randomUUID();
         statements.push({
-          sql: `INSERT INTO workout_blocks (id, workout_id, block_type, exercise_name, notes, resource_id, order_index, training_quality, rep_type, circuit_id, circuit_rounds, circuit_rest_seconds, tempo, exercise_type)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          sql: `INSERT INTO workout_blocks (id, workout_id, block_type, exercise_name, notes, resource_id, order_index, training_quality, rep_type, circuit_id, circuit_rounds, circuit_rest_seconds, tempo, exercise_type, section_id, section_title, section_color, links_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           args: [
             blockId,
             workoutId,
@@ -470,6 +530,10 @@ export async function createWorkoutAction(params: {
             b.circuit_rest_seconds || null,
             b.tempo?.trim().slice(0, 20) || null,
             b.exercise_type != null ? b.exercise_type.trim().slice(0, 60) : null,
+            b.section_id?.slice(0, 80) || null,
+            b.section_id ? (b.section_title ?? "").trim().slice(0, 60) : null,
+            b.section_id ? cleanHexColor(b.section_color) : null,
+            linksJson(b.links),
           ],
         });
 
@@ -492,11 +556,17 @@ export async function createWorkoutAction(params: {
   revalidatePath(`/coach/athletes/${params.athleteId}`);
   revalidatePath("/athlete");
 
-  const body = toPlace
-    ? `« ${params.title} » à placer ${params.dates.length === 1 ? `dans la semaine du ${frDay(params.dates[0])}` : `sur ${params.dates.length} semaines`} : choisis ton jour.`
-    : params.dates.length === 1
-      ? `« ${params.title} » prévue le ${params.dates[0]}.`
-      : `« ${params.title} » prévue ${params.dates.length} jours, du ${params.dates[0]} au ${params.dates[params.dates.length - 1]}.`;
+  const fixedPart = !fixedDates.length
+    ? ""
+    : fixedDates.length === 1
+      ? `prévue le ${fixedDates[0]}`
+      : `prévue ${fixedDates.length} jours, du ${fixedDates[0]} au ${fixedDates[fixedDates.length - 1]}`;
+  const placePart = !periods.length
+    ? ""
+    : periods.length === 1
+      ? `à placer ${periodLabel(periods[0])}`
+      : `à placer sur ${periods.length} périodes`;
+  const body = `« ${params.title} » ${[fixedPart, placePart].filter(Boolean).join(", et ")}${placePart ? " : choisis ton jour." : "."}`;
   // Un brouillon ne notifie pas l'athlète : il ne le voit pas encore.
   if (!params.isDraft) {
     await createNotification({
@@ -504,7 +574,7 @@ export async function createWorkoutAction(params: {
       type: "new_workout",
       title: toPlace ? "Séance à placer" : "Nouvelle séance",
       body,
-      link: toPlace ? `/athlete/programmation?view=week&week=${weekOffsetFromToday(params.dates[0])}` : `/workouts/${workoutIds[0]}`,
+      link: toPlace ? `/athlete/programmation?view=week&week=${weekOffsetFromToday(periods[0].from)}` : `/workouts/${workoutIds[0]}`,
     });
   }
 
@@ -534,6 +604,8 @@ export async function updateWorkoutAction(params: {
   planJson?: string;
   /** Semaine (lundi) : la séance devient « à placer par l'athlète » ; null : jour fixé ; absent : inchangé. */
   toPlaceWeek?: string | null;
+  /** Période : la séance devient « à placer » dans cette période ; null : jour fixé ; absent : inchangé. */
+  toPlacePeriod?: Period | null;
 }) {
   const user = await getCurrentUser();
   if (!user || user.role !== "coach") throw new Error("Non autorisé.");
@@ -543,8 +615,16 @@ export async function updateWorkoutAction(params: {
   if (workout.coach_id !== user.id) throw new Error("Non autorisé.");
   if (!params.date) throw new Error("Choisissez un jour.");
   if (params.toPlaceWeek && !DATE_ONLY_RE.test(params.toPlaceWeek)) throw new Error("Semaine invalide.");
-  // À placer : la séance attend dans le bac de sa semaine (date = lundi).
-  if (params.toPlaceWeek) params.date = params.toPlaceWeek;
+  // Ancienne forme (une semaine) ramenée à une période du lundi au dimanche.
+  let toPlacePeriod: Period | null | undefined = params.toPlacePeriod;
+  if (toPlacePeriod === undefined && params.toPlaceWeek !== undefined)
+    toPlacePeriod = params.toPlaceWeek ? { from: params.toPlaceWeek, to: addDaysISO(params.toPlaceWeek, 6) } : null;
+  if (toPlacePeriod) {
+    const p = toPlacePeriod;
+    if (!DATE_ONLY_RE.test(p.from) || !DATE_ONLY_RE.test(p.to) || p.from > p.to || p.to > addDaysISO(p.from, 92)) throw new Error("Période invalide.");
+    // À placer : la séance attend dans le bac (date = premier jour de la période).
+    params.date = p.from;
+  }
 
   const resolvedBlocks =
     params.sport === "strength" && params.blocks?.length
@@ -595,19 +675,21 @@ export async function updateWorkoutAction(params: {
     // nettoyer.
     { sql: `DELETE FROM workout_blocks WHERE workout_id = ?`, args: [params.workoutId] },
   ];
-  if (params.toPlaceWeek !== undefined)
+  if (toPlacePeriod !== undefined)
     statements.push({
       // À placer : en attente dans le bac (flex_placed = 0). Jour fixé : séance
       // ordinaire (flex_placed NULL), sinon elle disparaîtrait du calendrier.
-      sql: `UPDATE workouts SET flex_week = ?, flex_placed = ? WHERE id = ?`,
-      args: [params.toPlaceWeek || null, params.toPlaceWeek ? 0 : null, params.workoutId],
+      sql: `UPDATE workouts SET flex_week = ?, flex_placed = ?, flex_from = ?, flex_to = ? WHERE id = ?`,
+      args: toPlacePeriod
+        ? [mondayOfISO(toPlacePeriod.from), 0, toPlacePeriod.from, toPlacePeriod.to, params.workoutId]
+        : [null, null, null, null, params.workoutId],
     });
 
   resolvedBlocks.forEach((b, idx) => {
     const blockId = randomUUID();
     statements.push({
-      sql: `INSERT INTO workout_blocks (id, workout_id, block_type, exercise_name, notes, resource_id, order_index, training_quality, rep_type, circuit_id, circuit_rounds, circuit_rest_seconds, tempo, exercise_type)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      sql: `INSERT INTO workout_blocks (id, workout_id, block_type, exercise_name, notes, resource_id, order_index, training_quality, rep_type, circuit_id, circuit_rounds, circuit_rest_seconds, tempo, exercise_type, section_id, section_title, section_color, links_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       args: [
         blockId,
         params.workoutId,
@@ -623,6 +705,10 @@ export async function updateWorkoutAction(params: {
         b.circuit_rest_seconds || null,
         b.tempo?.trim().slice(0, 20) || null,
         b.exercise_type != null ? b.exercise_type.trim().slice(0, 60) : null,
+        b.section_id?.slice(0, 80) || null,
+        b.section_id ? (b.section_title ?? "").trim().slice(0, 60) : null,
+        b.section_id ? cleanHexColor(b.section_color) : null,
+        linksJson(b.links),
       ],
     });
 
@@ -832,6 +918,10 @@ export async function duplicateWorkoutAction(params: { workoutId: string; target
     circuit_rest_seconds: b.circuit_rest_seconds || undefined,
     tempo: b.tempo || undefined,
     exercise_type: b.exercise_type ?? undefined,
+    section_id: b.section_id || undefined,
+    section_title: b.section_title ?? undefined,
+    section_color: b.section_color || undefined,
+    links: parseLinksJson(b.links_json),
     sets: (b.exerciseSets || []).map((s: any) => ({
       reps: s.reps || undefined,
       load: s.load || undefined,
@@ -897,6 +987,7 @@ export async function createWorkoutBulkAction(params: {
   plannedRpe?: number;
   planJson?: string;
   toPlace?: boolean;
+  periods?: Period[];
 }) {
   const user = await getCurrentUser();
   if (!user || user.role !== "coach") throw new Error("Non autorisé.");
@@ -960,6 +1051,10 @@ export async function copyWeekAction(params: {
         circuit_rest_seconds: b.circuit_rest_seconds || undefined,
     tempo: b.tempo || undefined,
     exercise_type: b.exercise_type ?? undefined,
+    section_id: b.section_id || undefined,
+    section_title: b.section_title ?? undefined,
+    section_color: b.section_color || undefined,
+    links: parseLinksJson(b.links_json),
         sets: (b.exerciseSets || []).map((s: any) => ({
           reps: s.reps || undefined,
           load: s.load || undefined,
@@ -3388,13 +3483,13 @@ export async function moveWorkoutAction(params: { workoutId: string; date: strin
   const workout = await dbGet<any>(`SELECT * FROM workouts WHERE id = ?`, [params.workoutId]);
   // Le coach de la séance, ou l'athlète lui-même (son coach est prévenu).
   if (!workout || (workout.coach_id !== user.id && workout.athlete_id !== user.id)) throw new Error("Non autorisé.");
-  if (workout.flex_week) {
-    // Séance « à placer » : la déplacer vaut la placer ; hors de sa semaine,
+  const range = flexRange(workout);
+  if (range) {
+    // Séance « à placer » : la déplacer vaut la placer ; hors de sa période,
     // elle devient une séance ordinaire.
-    const weekEnd = new Date(`${workout.flex_week}T12:00:00Z`);
-    weekEnd.setUTCDate(weekEnd.getUTCDate() + 6);
-    const inWeek = params.date >= workout.flex_week && params.date <= weekEnd.toISOString().slice(0, 10);
-    await dbRun(`UPDATE workouts SET date = ?, flex_placed = 1, flex_week = ? WHERE id = ?`, [params.date, inWeek ? workout.flex_week : null, params.workoutId]);
+    const inRange = params.date >= range.from && params.date <= range.to;
+    if (inRange) await dbRun(`UPDATE workouts SET date = ?, flex_placed = 1 WHERE id = ?`, [params.date, params.workoutId]);
+    else await dbRun(`UPDATE workouts SET date = ?, flex_placed = NULL, flex_week = NULL, flex_from = NULL, flex_to = NULL WHERE id = ?`, [params.date, params.workoutId]);
   } else await dbRun(`UPDATE workouts SET date = ? WHERE id = ?`, [params.date, params.workoutId]);
   revalidatePath(`/workouts/${params.workoutId}`);
   revalidateAthleteDays(workout.athlete_id, [workout.date, params.date]);
@@ -3935,21 +4030,20 @@ export async function placeFlexWorkoutAction(workoutId: string, date: string | n
   // Toute séance se déplace, faite ou validée comprise ; seule une séance
   // pas encore faite peut retourner dans le bac « à placer ».
   if (w.status !== "planned" && !date) throw new Error("Une séance déjà renseignée reste sur un jour : glisse-la sur un autre jour.");
-  const weekEnd = new Date(`${w.flex_week}T00:00:00Z`);
-  weekEnd.setUTCDate(weekEnd.getUTCDate() + 6);
-  if (date && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < w.flex_week || date > weekEnd.toISOString().slice(0, 10))) {
-    throw new Error("Choisissez un jour de la semaine proposée.");
+  const range = flexRange(w)!;
+  if (date && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < range.from || date > range.to)) {
+    throw new Error(`Choisis un jour de la période proposée (${periodLabel(range)}).`);
   }
   if (date) await dbRun(`UPDATE workouts SET date = ?, flex_placed = 1 WHERE id = ?`, [date, workoutId]);
-  else await dbRun(`UPDATE workouts SET date = ?, flex_placed = 0 WHERE id = ?`, [w.flex_week, workoutId]);
+  else await dbRun(`UPDATE workouts SET date = ?, flex_placed = 0 WHERE id = ?`, [range.from, workoutId]);
 
   if (user.id === w.athlete_id) {
     await createNotification({
       userId: w.coach_id,
       type: "workout_updated",
       title: date ? `${user.first_name} a placé une séance` : `${user.first_name} a retiré une séance de son planning`,
-      body: date ? `« ${w.title} » : ${frDay(date)}` : `« ${w.title} » est de nouveau à placer (semaine du ${frDay(w.flex_week)}).`,
-      link: `/coach/athletes/${w.athlete_id}?view=week&week=${weekOffsetFromToday(w.flex_week)}`,
+      body: date ? `« ${w.title} » : ${frDay(date)}` : `« ${w.title} » est de nouveau à placer (${periodLabel(range)}).`,
+      link: `/coach/athletes/${w.athlete_id}?view=week&week=${weekOffsetFromToday(date ?? range.from)}`,
     });
   }
   revalidatePath("/athlete/programmation");

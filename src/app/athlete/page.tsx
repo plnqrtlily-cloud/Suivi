@@ -36,6 +36,7 @@ import { CycleBadge } from "./cycle-badge";
 import { FormeRow } from "./forme-row";
 import { SeasonFrise, type FriseSegment } from "./season-frise";
 import { Chip, ItemCard, SportIcon, durationLabel, isGoal, statusKey, STATUS_CHIP } from "./athlete-ui";
+import { flexRange, inWeekTray } from "@/lib/flex-range";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -186,7 +187,7 @@ export default async function AthleteDashboard({ searchParams }: { searchParams:
     getFlexWorkouts(user.id, weekDates[0], weekDates[0]),
     getAvailabilityBlocksForRange(user.id, weekDates[0], weekDates[6]),
   ]);
-  const flexItems: FlexItem[] = flex.map((w) => ({
+  const flexItems: FlexItem[] = flex.filter((w) => inWeekTray(w, weekDates[0])).map((w) => ({
     id: w.id,
     title: w.title,
     sportLabel: sportLabelPlain(w.sport),
@@ -196,6 +197,7 @@ export default async function AthleteDashboard({ searchParams }: { searchParams:
     color: w.color || "#1b4b4f",
     date: w.flex_placed ? w.date : null,
     movable: true,
+    ...flexRange(w)!,
   }));
   const flexDays: Record<string, DayInfo> = Object.fromEntries(
     weekDates.map((d) => [
