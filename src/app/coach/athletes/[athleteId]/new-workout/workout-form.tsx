@@ -433,12 +433,16 @@ export function WorkoutForm({
 
       <section className={section}>
         <h2 className="text-base font-bold text-ink">L&apos;essentiel</h2>
-        <div className="grid gap-3 sm:grid-cols-[1fr_2fr_1fr]">
+        {/* La séance à gauche ; le moment et « Quand ? » à droite (en dessous
+            sur téléphone). */}
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-8">
+        <div className="flex min-w-0 flex-col gap-4">
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1.4fr)_minmax(0,1.2fr)]">
           <label className={label}>
             Activité
             {/* Route et home trainer se choisissent sous « Cyclisme » avec les
                 types de VTT ; ils gardent leurs propres objectifs (puissance…). */}
-            <select value={CYCLING_IDS.includes(activityId) ? "mtb" : activityId} onChange={(e) => pickActivity(e.target.value)} className={input}>
+            <select value={CYCLING_IDS.includes(activityId) ? "mtb" : activityId} onChange={(e) => pickActivity(e.target.value)} className={`${input} w-full min-w-0`}>
               {ACTIVITIES.filter((a) => a.id !== "road" && a.id !== "trainer").map((a) => (
                 <option key={a.id} value={a.id}>{a.id === "mtb" ? "Cyclisme" : a.label}</option>
               ))}
@@ -446,11 +450,11 @@ export function WorkoutForm({
           </label>
           <label className={label}>
             Titre
-            <input key={`title-${templateKey}`} name="title" required placeholder={activity.titlePh} defaultValue={appliedTemplate?.name ?? initial?.title} className={input} />
+            <input key={`title-${templateKey}`} name="title" required placeholder={activity.titlePh} defaultValue={appliedTemplate?.name ?? initial?.title} className={`${input} w-full min-w-0`} />
           </label>
           <label className={label}>
             Catégorie
-            <select value={category} onChange={(e) => setCategory(e.target.value)} className={input}>
+            <select value={category} onChange={(e) => setCategory(e.target.value)} className={`${input} w-full min-w-0`}>
               {CATEGORIES.map((c) => (
                 <option key={c.value} value={c.value}>{c.label}</option>
               ))}
@@ -481,7 +485,7 @@ export function WorkoutForm({
           </label>
         )}
 
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        <div className="grid grid-cols-2 items-end gap-3 sm:grid-cols-4">
           <label className={label}>
             Durée prévue
             <SessionDurationInput bare value={duration} onChange={setDuration} placeholder="45 min, 1h30" className={input} />
@@ -507,6 +511,9 @@ export function WorkoutForm({
           })}
         </div>
 
+        </div>
+
+        <div className="flex flex-col gap-4">
         {/* Moment (et heure précise si besoin). */}
         <div className="flex flex-wrap items-end gap-3">
           <label className={label}>
@@ -539,6 +546,8 @@ export function WorkoutForm({
           <div className="w-full sm:w-[360px]">
             <QuandCalendar value={when} onChange={setWhen} single={!!knownDate} />
           </div>
+        </div>
+        </div>
         </div>
       </section>
 
