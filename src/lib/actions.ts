@@ -558,8 +558,8 @@ export async function createWorkoutAction(params: {
   const fixedPart = !fixedDates.length
     ? ""
     : fixedDates.length === 1
-      ? `prévue le ${fixedDates[0]}`
-      : `prévue ${fixedDates.length} jours, du ${fixedDates[0]} au ${fixedDates[fixedDates.length - 1]}`;
+      ? `prévue le ${frDay(fixedDates[0])}`
+      : `prévue ${fixedDates.length} jours, ${periodLabel({ from: fixedDates[0], to: fixedDates[fixedDates.length - 1] })}`;
   const placePart = !periods.length
     ? ""
     : periods.length === 1
@@ -791,6 +791,7 @@ export async function updateWorkoutStatusAction(params: {
     throw new Error("Non autorisé.");
   }
 
+  if (params.postponedToDate && !DATE_ONLY_RE.test(params.postponedToDate)) throw new Error("Choisissez le nouveau jour.");
   const isReschedule = params.status === "postponed" && !!params.postponedToDate;
   const finalStatus = isReschedule ? "planned" : params.status;
   const finalDate = isReschedule ? params.postponedToDate! : workout.date;
@@ -811,7 +812,7 @@ export async function updateWorkoutStatusAction(params: {
     [
       finalStatus,
       finalDate,
-      feedbackFields.rpe ?? null,
+      clampRpe(feedbackFields.rpe ?? undefined),
       feedbackFields.athleteFeedback ?? null,
       feedbackFields.actualDurationMinutes ?? null,
       feedbackFields.distanceKm ?? null,
@@ -838,7 +839,7 @@ export async function updateWorkoutStatusAction(params: {
       userId: workout.coach_id,
       type: "workout_updated",
       title: "Séance reportée",
-      body: `« ${workout.title} » a été reportée par l'athlète du ${workout.date} au ${finalDate}.`,
+      body: `« ${workout.title} » a été reportée par l'athlète du ${frDay(workout.date)} au ${frDay(finalDate)}.`,
       link: `/workouts/${params.workoutId}`,
     });
   }
@@ -926,7 +927,7 @@ export async function duplicateWorkoutAction(params: { workoutId: string; target
       load: s.load || undefined,
       restSeconds: s.rest_seconds || undefined,
       rpe: s.rpe || undefined,
-        rir: s.rir || undefined,
+        rir: s.rir ?? undefined,
     })),
   }));
 
@@ -987,6 +988,8 @@ export async function createWorkoutBulkAction(params: {
   planJson?: string;
   toPlace?: boolean;
   periods?: Period[];
+  /** Brouillon : les autres athlètes ne voient pas encore la séance, comme le premier. */
+  isDraft?: boolean;
 }) {
   const user = await getCurrentUser();
   if (!user || user.role !== "coach") throw new Error("Non autorisé.");
@@ -1059,7 +1062,7 @@ export async function copyWeekAction(params: {
           load: s.load || undefined,
           restSeconds: s.rest_seconds || undefined,
           rpe: s.rpe || undefined,
-          rir: s.rir || undefined,
+          rir: s.rir ?? undefined,
         })),
       }));
 
@@ -1080,6 +1083,11 @@ export async function copyWeekAction(params: {
         blocks: blockInputs.length ? blockInputs : undefined,
         intervalsJson: w.intervals_json || undefined,
         linksJson: w.links_json || undefined,
+        // Objectifs (distance, zones…), RPE prévu et brouillon suivent la
+        // copie, comme pour une séance copiée seule.
+        plannedRpe: w.planned_rpe || undefined,
+        planJson: w.plan_json || undefined,
+        isDraft: !!w.is_draft,
       });
     })
   );
@@ -1103,7 +1111,7 @@ export async function cancelWorkoutAction(workoutId: string) {
     userId: workout.athlete_id,
     type: "workout_cancelled",
     title: "Séance annulée",
-    body: `« ${workout.title} » prévue le ${workout.date} a été annulée par votre coach.`,
+    body: `« ${workout.title} » prévue le ${frDay(workout.date)} a été annulée par votre coach.`,
   });
 
   revalidatePath(`/coach/athletes/${workout.athlete_id}`);
@@ -2574,7 +2582,7 @@ export async function publishWorkoutAction(workoutId: string) {
     userId: workout.athlete_id,
     type: "new_workout",
     title: "Nouvelle séance",
-    body: `${workout.title} — ${workout.date}`,
+    body: `${workout.title} — ${frDay(workout.date)}`,
     link: `/workouts/${workoutId}`,
   });
 
@@ -3657,7 +3665,7 @@ export async function planningMoveWorkoutAction(params: { workoutId: string; ath
         userId: workout.athlete_id,
         type: "workout_cancelled",
         title: "Séance retirée",
-        body: `« ${workout.title} » prévue le ${workout.date.slice(8, 10)}/${workout.date.slice(5, 7)} a été retirée de votre programme.`,
+        body: `« ${workout.title} » prévue le ${frDay(workout.date)} a été retirée de votre programme.`,
       });
       await createNotification({
         userId: params.athleteId,
@@ -3723,7 +3731,7 @@ export async function planningDeleteWorkoutAction(workoutId: string) {
       userId: workout.athlete_id,
       type: "workout_cancelled",
       title: "Séance annulée",
-      body: `« ${workout.title} » prévue le ${workout.date.slice(8, 10)}/${workout.date.slice(5, 7)} a été annulée par votre coach.`,
+      body: `« ${workout.title} » prévue le ${frDay(workout.date)} a été annulée par votre coach.`,
     });
   }
 }
@@ -3774,8 +3782,7 @@ function mondayOf(iso: string): string {
 
 /** Écart en semaines entre la semaine courante et celle de ce lundi (paramètre `week` du calendrier athlète). */
 function weekOffsetFromToday(monday: string): number {
-  const now = new Date();
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const today = todayISO();
   return Math.round((Date.parse(`${monday}T00:00:00Z`) - Date.parse(`${mondayOf(today)}T00:00:00Z`)) / (7 * 86400000));
 }
 

@@ -14,8 +14,14 @@ export function toISODate(d: Date): string {
   return `${y}-${m}-${day}`;
 }
 
+// Le serveur tourne en UTC : entre minuit et 1 h (2 h l'été) à Paris, il
+// donnait encore la veille comme « aujourd'hui » (page d'accueil, séances
+// du jour, bilan enregistré à la mauvaise date). Côté serveur, le jour est donc
+// celui de Paris ; dans le navigateur, celui de l'appareil.
+const PARIS_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" });
+
 export function todayISO(): string {
-  return toISODate(new Date());
+  return typeof window === "undefined" ? PARIS_DAY.format(new Date()) : toISODate(new Date());
 }
 
 // Nombre de jours calendaires entre aujourd'hui et une date "YYYY-MM-DD" (peut
@@ -30,16 +36,15 @@ export function daysUntil(dateISO: string): number {
 }
 
 export function getWeekDates(offsetWeeks: number): string[] {
-  const now = new Date();
-  const day = now.getDay(); // 0 = dimanche
+  // Calcul sur le jour d'aujourd'hui (cf. todayISO), en UTC pur : ni le fuseau
+  // du serveur ni un changement d'heure ne décalent la semaine.
+  const [y, m, d] = todayISO().split("-").map(Number);
+  const today = new Date(Date.UTC(y, m - 1, d));
+  const day = today.getUTCDay(); // 0 = dimanche
   const mondayOffset = day === 0 ? -6 : 1 - day;
-  const monday = new Date(now);
-  monday.setDate(now.getDate() + mondayOffset + offsetWeeks * 7);
-  return Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(monday);
-    d.setDate(monday.getDate() + i);
-    return toISODate(d);
-  });
+  return Array.from({ length: 7 }, (_, i) =>
+    new Date(Date.UTC(y, m - 1, d + mondayOffset + offsetWeeks * 7 + i)).toISOString().slice(0, 10)
+  );
 }
 
 export interface MonthCell {

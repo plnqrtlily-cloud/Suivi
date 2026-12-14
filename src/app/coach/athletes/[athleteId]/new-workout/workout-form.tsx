@@ -266,8 +266,9 @@ export function WorkoutForm({
           exercise_name: b.exercise_name,
           notes: b.notes || undefined,
           resource_id: b.resource_id || undefined,
-          // « Qualité travaillée » retirée : plus enregistrée.
-          training_quality: undefined,
+          // « Qualité travaillée » retirée de l'écran : celle d'une ancienne
+          // séance est conservée telle quelle (jamais effacée en silence).
+          training_quality: b.training_quality || undefined,
           rep_type: b.rep_type,
           tempo: b.tempo || undefined,
           // Toujours envoyé ("" si vide) : distingue une saisie libre vide d'une
@@ -315,6 +316,14 @@ export function WorkoutForm({
     if (initial) {
       const period = when.periods[0] ?? null;
       const date = period?.from ?? when.days[0];
+      // Séance « à placer » déjà placée par l'athlète : tant que le coach la
+      // laisse sur un jour de sa période, elle reste « à placer » (l'athlète
+      // peut encore la déplacer) au lieu de devenir un jour fixé.
+      const placedRange =
+        initial.flexWeek && initial.flexPlaced
+          ? { from: initial.flexFrom || initial.flexWeek, to: initial.flexTo || addDaysISO(initial.flexWeek, 6) }
+          : null;
+      const keepFlex = !!placedRange && !period && when.days.length === 1 && when.days[0] >= placedRange.from && when.days[0] <= placedRange.to;
       if (!date) {
         setError("Choisissez un jour ou une période dans le calendrier.");
         return;
@@ -338,7 +347,7 @@ export function WorkoutForm({
           plannedRpe: rpeNumber,
           planJson: planJson(),
           linksJson: JSON.stringify(cleanLinks(links)),
-          toPlacePeriod: period,
+          toPlacePeriod: keepFlex ? undefined : period,
         });
         if (initial.isDraft && !draftRef.current) await publishWorkoutAction(initial.workoutId);
         router.push(`/coach/athletes/${athleteId}`);
@@ -392,6 +401,7 @@ export function WorkoutForm({
           plannedRpe: rpeNumber,
           planJson: planJson(),
           linksJson: JSON.stringify(cleanLinks(links)),
+          isDraft: draftRef.current,
           periods: when.periods,
         });
       }

@@ -141,6 +141,12 @@ export async function createPasswordResetToken(userId: string): Promise<string> 
   return token;
 }
 
+/** Lien encore utilisable (sans le consommer) : pour prévenir avant la saisie. */
+export async function isPasswordResetTokenValid(token: string): Promise<boolean> {
+  const row = await dbGet<any>(`SELECT used_at, expires_at FROM password_reset_tokens WHERE token = ?`, [token]);
+  return !!row && !row.used_at && new Date(row.expires_at).getTime() >= Date.now();
+}
+
 export async function consumePasswordResetToken(token: string): Promise<string | null> {
   const row = await dbGet<any>(`SELECT * FROM password_reset_tokens WHERE token = ?`, [token]);
   if (!row) return null;

@@ -71,7 +71,7 @@ export default async function EditWorkoutPage({ params }: { params: Promise<{ id
             load: s.load || "",
             restSeconds: s.rest_seconds ? String(s.rest_seconds) : "",
             rpe: s.rpe ? String(s.rpe) : "",
-            rir: s.rir ? String(s.rir) : "",
+            rir: s.rir != null ? String(s.rir) : "",
           }))
         : [{ reps: "", load: "", restSeconds: "", rpe: "", rir: "" }],
   }));

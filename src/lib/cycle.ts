@@ -1,5 +1,6 @@
 import { dbGet, dbAll } from "./db";
 import { CyclePhase, CycleEstimate, CycleSettings } from "./cycle-types";
+import { daysUntil } from "./dates";
 
 export type { CyclePhase, CycleEstimate, CycleSettings };
 export { PHASE_LABELS } from "./cycle-types";
@@ -38,9 +39,11 @@ export async function estimateCyclePhase(athleteId: string): Promise<CycleEstima
     return { phase: "inconnue", dayOfCycle: null, lastPeriodStart: null };
   }
 
-  const start = new Date(lastStart.entry_date);
-  const today = new Date();
-  const dayOfCycle = Math.floor((today.getTime() - start.getTime()) / (1000 * 60 * 60 * 24)) % settings.average_cycle_length_days;
+  // En jours calendaires depuis le début des règles (jour de Paris côté
+  // serveur, cf. todayISO) ; jamais négatif, même pour une date saisie à l'avance.
+  const len = Math.max(1, settings.average_cycle_length_days || 28);
+  const elapsed = -daysUntil(String(lastStart.entry_date).slice(0, 10));
+  const dayOfCycle = ((elapsed % len) + len) % len;
 
   let phase: CyclePhase;
   if (dayOfCycle < settings.average_period_length_days) {

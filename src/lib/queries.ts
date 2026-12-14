@@ -4,6 +4,7 @@ import { dbGet, dbAll } from "./db";
 import type { Checkin } from "./checkin-types";
 import type { AvailabilitySlot } from "./time-of-day";
 import { computePlanStatus, type PlanStatus } from "./billing";
+import { todayISO } from "./dates";
 
 // workouts.time est soit une heure "HH:MM" soit un créneau (morning/midday/
 // afternoon/evening, cf. lib/time-of-day.ts) quand le coach ne connaît pas
@@ -809,9 +810,9 @@ export async function getCoachExerciseHistory(coachId: string, limit = 30): Prom
 export async function getUpcomingGoals(athleteId: string, limit = 5) {
   return dbAll(
     `SELECT * FROM workouts
-     WHERE athlete_id = ? AND category IN ('objectif','evenement') AND date >= date('now') AND COALESCE(flex_placed, 1) = 1
+     WHERE athlete_id = ? AND category IN ('objectif','evenement') AND date >= ? AND COALESCE(flex_placed, 1) = 1
      ORDER BY date ASC LIMIT ?`,
-    [athleteId, limit]
+    [athleteId, todayISO(), limit]
   );
 }
 

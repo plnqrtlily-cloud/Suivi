@@ -1,6 +1,8 @@
 import { dbGet, dbAll, dbRun } from "./db";
 import { randomUUID } from "crypto";
 import { sendPushToUser } from "./push";
+import { todayISO } from "./dates";
+import { periodLabel, addDaysISO } from "./flex-range";
 
 export type NotificationType = "new_workout" | "workout_cancelled" | "workout_updated" | "comment" | "event_reminder" | "message";
 
@@ -22,6 +24,8 @@ export async function createNotification(params: {
   body?: string;
   link?: string;
 }): Promise<void> {
+  // Une date abrégée en fin de phrase (« 22 déc. ») donnait « déc.. ».
+  if (params.body) params = { ...params, body: params.body.replace(/\.\.$/, ".") };
   await dbRun(`INSERT INTO notifications (id, user_id, type, title, body, link) VALUES (?, ?, ?, ?, ?, ?)`, [
     randomUUID(),
     params.userId,
@@ -46,8 +50,8 @@ async function generateEventReminders(athleteId: string): Promise<void> {
   const upcoming = await dbAll<any>(
     `SELECT id, title, date FROM workouts
      WHERE athlete_id = ? AND category = 'evenement'
-       AND date BETWEEN date('now') AND date('now', '+3 days') AND COALESCE(flex_placed, 1) = 1`,
-    [athleteId]
+       AND date BETWEEN ? AND ? AND COALESCE(flex_placed, 1) = 1 AND is_draft = 0`,
+    [athleteId, todayISO(), addDaysISO(todayISO(), 3)]
   );
 
   for (const event of upcoming) {
@@ -61,7 +65,7 @@ async function generateEventReminders(athleteId: string): Promise<void> {
       userId: athleteId,
       type: "event_reminder",
       title: "Événement à venir",
-      body: `« ${event.title} » a lieu le ${event.date}.`,
+      body: `« ${event.title} » a lieu ${periodLabel({ from: event.date, to: event.date })}.`,
       link,
     });
   }
