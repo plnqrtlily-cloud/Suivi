@@ -70,7 +70,7 @@ export function RegisterForm({
         <input type="checkbox" name="acceptedTerms" required className="mt-0.5" />
         <span>
           J&apos;accepte les{" "}
-          <a href="/legal" target="_blank" className="text-moss-dark underline">
+          <a href="/legal" target="_blank" className="py-2 text-moss-dark underline">
             conditions d&apos;utilisation et la politique de confidentialité
           </a>
           , y compris le traitement de mes données de santé nécessaires au suivi (RGPD, art. 9).

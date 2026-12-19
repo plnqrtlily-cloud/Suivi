@@ -61,11 +61,12 @@ export async function Nav({ user }: { user: User }) {
   ];
 
   const userInfo = (
-    <span className="flex items-center gap-2 text-ink-soft">
+    <span className="flex items-center gap-2 whitespace-nowrap text-ink-soft">
       {user.role === "athlete" && (
         <Avatar userId={user.id} firstName={user.first_name} hasAvatar={!!avatar?.avatar_path} size="sm" />
       )}
-      {user.first_name} · <span className="text-slate">{user.role === "coach" ? "coach" : "athlète"}</span>
+      {user.first_name}
+      <span className="hidden text-slate xl:inline">· {user.role === "coach" ? "coach" : "athlète"}</span>
     </span>
   );
 
@@ -87,20 +88,24 @@ export async function Nav({ user }: { user: User }) {
   return (
     <>
       <header className="relative border-b border-line bg-white">
-      <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-4 lg:px-6">
+      <div className="mx-auto flex max-w-6xl items-center justify-between gap-8 px-4 py-4 lg:px-6">
         <Link href={homeHref} className="shrink-0 font-display text-lg text-ink">
           Rythme
         </Link>
 
-        <nav className="hidden items-center gap-5 text-sm lg:flex">
+        {/* Paramètres et Déconnexion passent en icône seule entre 1024 et 1280 px :
+            la barre tient sur une ligne sans écraser le nom ni coller au logo. */}
+        <nav className="hidden items-center gap-4 text-sm lg:flex xl:gap-5">
           {navItems.map((item) => (
             <Link
               key={item.href}
               href={item.href}
+              aria-label={item.label}
+              title={item.label}
               className="flex items-center gap-1.5 whitespace-nowrap text-ink-soft hover:text-ink"
             >
               <NavIcon name={item.icon} className="h-[18px] w-[18px]" />
-              {item.label}
+              <span className={item.href === "/settings" ? "hidden xl:inline" : undefined}>{item.label}</span>
             </Link>
           ))}
           {isAthlete && <AddMenu variant="header" today={today} coachName={coachName} isFemale={gender === "female"} />}
@@ -110,9 +115,11 @@ export async function Nav({ user }: { user: User }) {
             <button
               className="flex items-center gap-1.5 whitespace-nowrap text-slate hover:text-ink"
               type="submit"
+              aria-label="Déconnexion"
+              title="Déconnexion"
             >
               <NavIcon name="logout" className="h-[18px] w-[18px]" />
-              Déconnexion
+              <span className="hidden xl:inline">Déconnexion</span>
             </button>
           </form>
         </nav>

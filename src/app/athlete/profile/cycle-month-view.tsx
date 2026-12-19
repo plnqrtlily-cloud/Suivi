@@ -163,7 +163,7 @@ export function CycleMonthView({
   const [offset, setOffset] = useState(0);
 
   if (estimate.dayOfCycle === null) {
-    return <p className="text-sm text-slate">Renseignez une date de début de règles pour voir le calendrier.</p>;
+    return <p className="text-sm text-slate">Renseigne une date de début de règles pour voir le calendrier.</p>;
   }
 
   return (

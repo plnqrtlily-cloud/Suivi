@@ -52,7 +52,7 @@ export function PerformanceStats({
                 }`}
               >
                 <dt className="text-slate">{m.label}</dt>
-                <dd className="font-medium text-ink">{latest[m.value]?.value ?? "—"}</dd>
+                <dd className="font-medium text-ink">{latest[m.value] ? String(latest[m.value]!.value).replace(".", ",") : "—"}</dd>
               </button>
             );
           })}

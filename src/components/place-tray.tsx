@@ -297,12 +297,14 @@ export function PlaceTray({
       </div>
 
       {/* Étiquettes à gauche, jours de la semaine en colonne à droite : on
-          fait glisser chaque étiquette dans le jour choisi. */}
+          fait glisser chaque étiquette dans le jour choisi. Sur téléphone, les
+          étiquettes passent au-dessus et les jours prennent toute la largeur
+          (côte à côte, les titres étaient coupés : « VTT e… », « Force … »). */}
       <div
         className={
           allPlaced
             ? "flex flex-col gap-2"
-            : "grid grid-cols-[minmax(0,5fr)_minmax(0,7fr)] items-start gap-2.5 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:gap-4"
+            : "flex flex-col gap-2.5 sm:grid sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:items-start sm:gap-4"
         }
       >
         {/* Bac des étiquettes (et zone où en remettre une). */}
@@ -317,9 +319,13 @@ export function PlaceTray({
           }`}
         >
           {/* Les étiquettes restent visibles quand on descend vers la fin de semaine. */}
-          <div className="sticky top-[200px] flex flex-col gap-2">
-            {!allPlaced && <span className="px-1 text-[11px] font-bold uppercase tracking-wide text-slate">Séances</span>}
-            {waiting.map((i) => card(i))}
+          <div className="flex flex-wrap gap-2 sm:sticky sm:top-[200px] sm:flex-col sm:flex-nowrap">
+            {!allPlaced && <span className="w-full px-1 text-[11px] font-bold uppercase tracking-wide text-slate">Séances</span>}
+            {waiting.map((i) => (
+              <div key={i.id} className="min-w-0 flex-[1_1_150px] sm:flex-none">
+                {card(i)}
+              </div>
+            ))}
           </div>
           {waiting.length === 0 && (
             <p className="m-auto px-1 py-3 text-center text-[12px] leading-snug text-slate">

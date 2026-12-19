@@ -93,7 +93,7 @@ export function CycleWheel({
               </p>
             </>
           ) : (
-            <p className="px-6 text-xs text-slate">Renseignez une date de règles pour activer la roue</p>
+            <p className="px-6 text-xs text-slate">Renseigne une date de règles pour activer la roue</p>
           )}
         </div>
       </div>

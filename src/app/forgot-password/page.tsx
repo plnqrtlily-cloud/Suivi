@@ -11,7 +11,7 @@ export default function ForgotPasswordPage() {
         </p>
         <ForgotPasswordForm />
         <p className="mt-6 text-sm text-slate">
-          <Link href="/login" className="text-moss-dark underline">
+          <Link href="/login" className="py-2 text-moss-dark underline">
             Retour à la connexion
           </Link>
         </p>

@@ -28,7 +28,9 @@ import { guessSportFromTitle } from "@/lib/calendar-event-kinds";
 // fiche athlète. Séances déplaçables par glisser-déposer (autre jour ou autre
 // athlète), création dans une case vide, détail, duplication.
 
-export type PlanStatus = "valid" | "done" | "part" | "miss" | "todo" | "goal";
+// Mêmes statuts que les calendriers (cf. lib/session-status) : une séance passée
+// sans retour n'est pas « non faite ».
+export type PlanStatus = "valid" | "done" | "noreport" | "miss" | "postponed" | "todo" | "goal";
 
 export interface PlanAthlete {
   id: string;
@@ -66,13 +68,14 @@ export interface PlanBlock {
 const COLOR: Record<PlanStatus, string> = {
   valid: SESSION_TONES.validated.bar,
   done: SESSION_TONES.done.bar,
-  part: SESSION_TONES.done.bar,
+  noreport: SESSION_TONES.noreport.bar,
   miss: SESSION_TONES.missed.bar,
+  postponed: SESSION_TONES.postponed.bar,
   todo: SESSION_TONES.todo.bar,
   goal: "#a4492a",
 };
-const STATUS_ICON: Record<PlanStatus, StatusIconName | null> = { valid: "check", done: "hourglass", part: "hourglass", miss: "cross", todo: "arrow", goal: null };
-const STATUS_LABEL: Record<PlanStatus, string> = { valid: "Validée", done: "Faite · à valider", part: "Partielle", miss: "Non réalisée", todo: "À faire", goal: "Objectif" };
+const STATUS_ICON: Record<PlanStatus, StatusIconName | null> = { valid: "check", done: "hourglass", noreport: "question", miss: "cross", postponed: "postpone", todo: "arrow", goal: null };
+const STATUS_LABEL: Record<PlanStatus, string> = { valid: "Validée", done: "Faite · à valider", noreport: "Pas de retour", miss: "Pas faite", postponed: "Reportée", todo: "À faire", goal: "Objectif" };
 const SPORTS = [
   { value: "cycling", label: "Vélo" },
   { value: "running", label: "Course à pied" },
@@ -358,7 +361,7 @@ export function PlanningBoard({
     const b = parse(visDays[6]);
     heading = `${a.getDate()}${a.getMonth() !== b.getMonth() ? ` ${ML[a.getMonth()]}` : ""} – ${b.getDate()} ${ML[b.getMonth()]}`;
     const shown = items.filter((x) => inVis(x.date) && !x.isGoal && vis.some((a) => a.id === x.athleteId));
-    sub = `Semaine ${isoWeek(visDays[3])} · ${vis.length} athlète${vis.length > 1 ? "s" : ""} · ${shown.length} séance${shown.length > 1 ? "s" : ""} programmée${shown.length > 1 ? "s" : ""} · ${shown.filter((x) => (x.status === "done" || x.status === "valid")).length} faite${shown.filter((x) => (x.status === "done" || x.status === "valid")).length > 1 ? "s" : ""}`;
+    sub = `Semaine ${isoWeek(visDays[3])} · ${vis.length} athlète${vis.length > 1 ? "s" : ""} · ${shown.length} séance${shown.length > 1 ? "s" : ""} programmée${shown.length > 1 ? "s" : ""} · ${shown.filter((x) => x.status === "valid").length} faite${shown.filter((x) => x.status === "valid").length > 1 ? "s" : ""}`;
   } else {
     heading = `${frs(m0)} – ${frs(m4)}`;
     sub = `Semaines ${isoWeek(m0)} à ${isoWeek(m4)} · ${vis.length} athlète${vis.length > 1 ? "s" : ""}`;
@@ -771,7 +774,7 @@ export function PlanningBoard({
       {view === "week" && !panel && athletes.length > 0 && (
         <div className="flex flex-col gap-2.5 px-0.5 text-xs text-slate">
           <div className="flex flex-wrap gap-[18px]">
-            {(["todo", "done", "valid", "part", "miss", "goal"] as PlanStatus[]).map((s) => (
+            {(["todo", "done", "valid", "noreport", "miss", "postponed", "goal"] as PlanStatus[]).map((s) => (
               <span key={s} className="inline-flex items-center gap-1.5">
                 {STATUS_ICON[s] ? (
                   <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#eef2f1] text-[#1b4b4f]">
@@ -780,14 +783,14 @@ export function PlanningBoard({
                 ) : (
                   <span className="h-2 w-[22px] rounded" style={{ background: COLOR[s] }} />
                 )}
-                {s === "miss" ? "Non faite" : STATUS_LABEL[s]}
+                {STATUS_LABEL[s]}
               </span>
             ))}
             <span>La longueur de la barre suit la durée</span>
           </div>
           <span>
-            Faites glisser la frise pour changer de jours · glissez une séance pour la déplacer (autre jour ou autre athlète) · clic sur une case
-            vide pour en créer une · clic sur une séance pour le détail
+            Faites glisser la frise pour changer de jours · glissez une séance pour la déplacer (autre jour ou autre athlète) · case vide :
+            nouvelle séance · séance : son détail
           </span>
         </div>
       )}

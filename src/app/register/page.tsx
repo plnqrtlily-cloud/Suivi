@@ -36,13 +36,13 @@ export default async function RegisterPage({
         />
         <p className="mt-6 text-sm text-slate">
           Déjà un compte ?{" "}
-          <Link href={invite ? `/login?invite=${invite}` : "/login"} className="text-moss-dark underline">
+          <Link href={invite ? `/login?invite=${invite}` : "/login"} className="py-2 text-moss-dark underline">
             Se connecter
           </Link>
         </p>
         {!invite && (
           <p className="mt-2 text-sm text-slate">
-            <Link href="/tarifs" className="text-moss-dark underline">
+            <Link href="/tarifs" className="py-2 text-moss-dark underline">
               Voir les tarifs
             </Link>
           </p>

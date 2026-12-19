@@ -83,7 +83,8 @@ export function NotificationBell({ notifications }: { notifications: Notificatio
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="relative flex items-center text-ink-soft hover:text-ink"
+        // Zone de 36 px : la cloche seule (18 px) se ratait au doigt.
+        className="relative flex h-9 w-9 items-center justify-center rounded-full text-ink-soft hover:bg-paper-dim hover:text-ink"
         aria-label="Notifications"
       >
         <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
@@ -91,7 +92,7 @@ export function NotificationBell({ notifications }: { notifications: Notificatio
           <path d="M8 16a2 2 0 004 0" />
         </svg>
         {unreadCount > 0 && (
-          <span className="absolute -right-2 -top-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-clay px-1 text-[10px] font-medium text-white">
+          <span className="absolute right-0 top-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-clay px-1 text-[10px] font-medium text-white">
             {unreadCount > 9 ? "9+" : unreadCount}
           </span>
         )}

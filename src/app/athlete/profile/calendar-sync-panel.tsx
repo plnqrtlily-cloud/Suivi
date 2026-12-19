@@ -23,7 +23,7 @@ export function CalendarSyncPanel({ initialToken }: { initialToken: string | nul
   }
 
   async function handleRevoke() {
-    if (!confirm("Désactiver l'abonnement ? Le calendrier cessera de se mettre à jour dans votre agenda.")) return;
+    if (!confirm("Désactiver l'abonnement ? Le calendrier cessera de se mettre à jour dans ton agenda.")) return;
     setPending(true);
     await revokeCalendarTokenAction();
     setToken(null);
@@ -41,8 +41,8 @@ export function CalendarSyncPanel({ initialToken }: { initialToken: string | nul
     return (
       <div>
         <p className="mb-3 text-sm text-slate">
-          Retrouvez vos séances directement dans votre agenda habituel. Elles s&apos;y mettent à jour automatiquement
-          quand votre coach les modifie.
+          Retrouve tes séances directement dans ton agenda habituel. Elles s&apos;y mettent à jour automatiquement
+          quand ton coach les modifie.
         </p>
         <Button type="button" onClick={handleGenerate} disabled={pending}>
           {pending ? "Génération…" : "Activer l'abonnement"}
@@ -54,7 +54,7 @@ export function CalendarSyncPanel({ initialToken }: { initialToken: string | nul
   return (
     <div>
       <p className="mb-2 text-sm text-slate">
-        Copiez cette adresse, puis ajoutez-la dans votre agenda (« S&apos;abonner à un calendrier » dans Google
+        Copie cette adresse, puis ajoute-la dans ton agenda (« S&apos;abonner à un calendrier » dans Google
         Agenda, « Nouvel abonnement calendrier » sur Apple).
       </p>
       <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -64,8 +64,8 @@ export function CalendarSyncPanel({ initialToken }: { initialToken: string | nul
         </Button>
       </div>
       <p className="mb-3 text-xs text-slate">
-        Gardez cette adresse pour vous : toute personne qui l&apos;a peut voir vos séances. Les agendas se
-        rafraîchissent en général toutes les quelques heures — une modification de votre coach peut mettre un moment
+        Garde cette adresse pour toi : toute personne qui l&apos;a peut voir tes séances. Les agendas se
+        rafraîchissent en général toutes les quelques heures — une modification de ton coach peut mettre un moment
         à apparaître.
       </p>
       <div className="flex flex-wrap gap-2">

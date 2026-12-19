@@ -178,14 +178,15 @@ export function ConversationThread({
           </Link>
         )}
         <Avatar userId={otherPartyAvatarUserId} firstName={otherPartyName} hasAvatar={otherPartyHasAvatar} size="md" />
-        <span className="flex items-center gap-0.5 text-[12px] text-ink">
-          {otherPartyName}
-          {profileHref && (
-            <a href={profileHref} className="text-slate hover:text-ink" aria-label="Accéder au profil">
-              ›
-            </a>
-          )}
-        </span>
+        {/* Le nom entier mène au profil (seul le chevron, 5 px de large, était cliquable). */}
+        {profileHref ? (
+          <a href={profileHref} className="-my-1 flex items-center gap-0.5 rounded-full px-2 py-1 text-[12px] text-ink hover:bg-white" aria-label={`Accéder au profil de ${otherPartyName}`}>
+            {otherPartyName}
+            <span className="text-slate">›</span>
+          </a>
+        ) : (
+          <span className="text-[12px] text-ink">{otherPartyName}</span>
+        )}
       </div>
       <div className="flex-1 overflow-y-auto px-4 py-4">
         {shown.length === 0 && (

@@ -177,7 +177,7 @@ export default async function CoachAthleteDayPage({ params }: { params: Promise<
         <Link href={`/coach/athletes/${athleteId}`} className="mb-4 inline-block text-sm text-moss-dark hover:underline">
           ← Retour à {athlete.first_name}
         </Link>
-        <h1 className="mb-1 font-display text-3xl capitalize text-ink">{formattedDate}</h1>
+        <h1 className="mb-1 font-display text-3xl text-ink first-letter:uppercase">{formattedDate}</h1>
         {isToday && <p className="mb-6 text-sm text-moss-dark">Aujourd&apos;hui</p>}
         {!isToday && <div className="mb-6" />}
 

@@ -124,7 +124,7 @@ export function CyclePanel({
         <p className="mb-1 text-sm font-medium text-ink-soft">Partage avec mes coachs</p>
         <p className="mb-3 text-xs text-slate">
           Consentement séparé de l&apos;inscription (donnée de santé, RGPD art. 9). Désactivé par défaut. Si activé,
-          vos coachs actifs verront votre phase de cycle estimée — jamais le détail de vos entrées.
+          tes coachs actifs verront ta phase de cycle estimée — jamais le détail de tes entrées.
         </p>
         <label className="mb-3 flex items-center gap-2 text-sm text-ink">
           <input type="checkbox" name="share" defaultChecked={!!settings.share_with_coaches} />

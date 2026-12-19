@@ -8,7 +8,7 @@ import { upgradeOutdatedAnimations } from "@/lib/animation-upgrade";
 import { getWorkoutById, getBlocksForWorkout, getCommentsForWorkout, getAthletesForCoach, getLatestExerciseMaxes } from "@/lib/queries";
 import { computeVolume, formatSeconds } from "@/lib/strength-volume";
 import { formatWorkoutTime, isTimeOfDaySlug } from "@/lib/time-of-day";
-import { Nav } from "@/components/nav";
+import { AppShell } from "@/components/app-shell";
 import { Card, StatusBadge, sportLabel } from "@/components/ui";
 import { mtbLabel } from "@/lib/mtb";
 import { Linkify, safeUrl, shortUrl } from "@/components/linkify";
@@ -111,8 +111,7 @@ export default async function WorkoutDetailPage({
   );
 
   return (
-    <div className="min-h-screen bg-paper">
-      <Nav user={user} />
+    <AppShell user={user}>
       <main className="mx-auto max-w-3xl px-4 sm:px-6 py-10">
         {preview && (
           <div className="mb-6 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-ink px-4 py-3 text-sm text-white shadow-lg">
@@ -357,7 +356,7 @@ export default async function WorkoutDetailPage({
         {(workout.status !== "planned" || workout.rpe) && (
           <Card className="mb-6">
             <h2 className="mb-2 flex flex-wrap items-center gap-2 text-sm font-medium text-ink-soft">
-              Retour de l&apos;athlète
+              {role === "athlete" ? "Ton retour" : <>Retour de l&apos;athlète</>}
               {workout.reported_by === "coach" && (
                 <span className="rounded-full bg-paper-dim px-2 py-0.5 text-[10px] font-semibold text-slate">
                   saisi par le coach
@@ -365,7 +364,7 @@ export default async function WorkoutDetailPage({
               )}
             </h2>
             <p className="text-sm text-ink">
-              {workout.rpe ? `RPE ${workout.rpe}/10` : "Pas de RPE renseigné"}
+              {workout.status === "not_done" ? "Non réalisée" : workout.rpe ? `RPE ${workout.rpe}/10` : "Pas de RPE renseigné"}
               {workout.actual_duration_minutes ? ` · ${formatDuration(workout.actual_duration_minutes)} ${workout.elapsed_minutes ? "effectif" : "réelles"}` : ""}
               {workout.elapsed_minutes ? ` · ${formatDuration(workout.elapsed_minutes)} au total` : ""}
               {workout.distance_km ? ` · ${workout.distance_km} km` : ""}
@@ -382,10 +381,23 @@ export default async function WorkoutDetailPage({
           </Card>
         )}
 
-        {role === "athlete" && (
+        {/* Séance déjà renseignée : le résumé ci-dessus suffit, le formulaire se
+            replie (« Modifier mon retour ») au lieu de tout redemander. */}
+        {role === "athlete" && !preview && workout.status !== "planned" && (
+          <Card className="mb-6">
+            <details>
+              <summary className="cursor-pointer text-[11px] font-bold uppercase tracking-wider text-slate">Modifier mon retour</summary>
+              <div id="renseigner" className="mt-3 scroll-mt-24">
+                <StatusForm workoutId={workout.id} currentStatus={workout.status} sport={workout.sport} discipline={workoutDiscipline} initial={statusInitial} />
+              </div>
+            </details>
+          </Card>
+        )}
+
+        {role === "athlete" && (preview || workout.status === "planned") && (
           <div id="renseigner" className="scroll-mt-4">
             <Card className="mb-6">
-              <h2 className="mb-3 flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-slate"><span className="h-3 w-0.5 rounded-full bg-moss" />Où en êtes-vous ?</h2>
+              <h2 className="mb-3 flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-slate"><span className="h-3 w-0.5 rounded-full bg-moss" />Où en es-tu ?</h2>
               {preview ? (
                 <>
                   <p className="mb-3 text-xs text-slate">Aperçu : {athleteFirstName} renseigne ici sa séance. Désactivé dans l&apos;aperçu.</p>
@@ -438,6 +450,6 @@ export default async function WorkoutDetailPage({
           {!preview && <CommentForm workoutId={workout.id} />}
         </Card>
       </main>
-    </div>
+    </AppShell>
   );
 }

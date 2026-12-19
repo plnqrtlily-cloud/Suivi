@@ -6,7 +6,7 @@ import { isStripeConfigured, isYearlyConfigured } from "@/lib/stripe";
 import { PRO_PLAN_PRICE_EUR, PRO_PLAN_PRICE_YEAR_EUR, ADMIN_EMAIL, formatTrialDate, upgradeMailtoHref } from "@/lib/billing";
 import { getCurrentUser } from "@/lib/auth";
 import { getPushPublicKey } from "@/lib/push";
-import { Nav } from "@/components/nav";
+import { AppShell } from "@/components/app-shell";
 import { Card } from "@/components/ui";
 import { LogoutAllButton, DeleteAccountButton } from "./account-buttons";
 import { PushNotificationsToggle } from "@/components/push-notifications-toggle";
@@ -47,8 +47,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const stripeOn = isStripeConfigured();
 
   return (
-    <div className="min-h-screen bg-paper">
-      <Nav user={user} />
+    <AppShell user={user}>
       <main className="mx-auto max-w-2xl px-4 pb-28 pt-5 sm:px-6 lg:pb-10">
         {isAthlete && (
           <Link href="/athlete/profile" className="mb-2 inline-flex items-center gap-1 text-[15px] font-semibold text-moss-dark">
@@ -170,7 +169,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           <Card className="mb-6 scroll-mt-4 rounded-3xl" id="calendrier">
             <h2 className="mb-1 text-[11px] font-bold uppercase tracking-wider text-slate">Mon calendrier</h2>
             <p className="mb-3 text-xs text-slate">
-              Synchronisez vos séances avec Google Agenda, Apple Calendrier ou Outlook.
+              Synchronise tes séances avec Google Agenda, Apple Calendrier ou Outlook.
             </p>
             <CalendarSyncPanel initialToken={calendarToken} />
           </Card>
@@ -179,7 +178,9 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <Card className="mb-6 rounded-3xl">
           <h2 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate">Exporter mes données (RGPD)</h2>
           <p className="mb-3 text-sm text-slate">
-            Téléchargez l&apos;ensemble de vos données à tout moment, sans avoir à en faire la demande.
+            {isAthlete
+              ? "Télécharge l'ensemble de tes données à tout moment, sans avoir à en faire la demande."
+              : "Téléchargez l'ensemble de vos données à tout moment, sans avoir à en faire la demande."}
           </p>
           <div className="flex flex-wrap gap-3">
             <a
@@ -223,6 +224,6 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           </button>
         </form>
       </main>
-    </div>
+    </AppShell>
   );
 }

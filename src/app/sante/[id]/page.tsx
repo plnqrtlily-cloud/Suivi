@@ -17,9 +17,12 @@ function longDay(iso: string, today: string) {
   const d = new Date(`${iso}T00:00:00`);
   return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}`.replace(/^./, (c) => c.toUpperCase());
 }
+// Abréviations usuelles (« déc. », « mars ») : couper le nom à 4 lettres
+// donnait « déce. », « mars. », « juil. » mais « juin. ».
+const MONTHS_SHORT = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 function shortDay(iso: string) {
   const d = new Date(`${iso}T00:00:00`);
-  return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 4)}.`;
+  return `${DAYS[d.getDay()]} ${d.getDate()} ${MONTHS_SHORT[d.getMonth()]}`;
 }
 // Les horodatages SQLite sont en UTC ("YYYY-MM-DD HH:MM:SS") : affichés à
 // l'heure de Paris, celle des utilisateurs de Rythme.

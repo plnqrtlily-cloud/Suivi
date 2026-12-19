@@ -17,7 +17,11 @@ export interface BottomNavItem {
 // `center` : un élément inséré au milieu de la barre (l'onglet « + » de
 // l'athlète), après la moitié des onglets.
 export function BottomNav({ items, center }: { items: BottomNavItem[]; center?: React.ReactNode }) {
-  const pathname = usePathname();
+  const rawPath = usePathname();
+  // Pages ouvertes depuis « Moi » (auto-évaluation, paramètres) : c'est cet
+  // onglet qui reste allumé, pas « Aujourd'hui ».
+  const fromProfile = rawPath.startsWith("/athlete/auto-evaluation") || rawPath === "/settings";
+  const pathname = fromProfile && items.some((i) => i.href === "/athlete/profile") ? "/athlete/profile" : rawPath;
 
   // L'onglet actif est celui dont le chemin correspond le mieux : on prend le
   // plus long préfixe qui correspond, sinon "/athlete" resterait surligné en

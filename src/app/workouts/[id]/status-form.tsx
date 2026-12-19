@@ -70,9 +70,10 @@ export function StatusForm({
     await updateWorkoutStatusAction({
       workoutId,
       status: status as any,
-      rpe,
+      // Non réalisée : ni RPE ni durée (le curseur restait à 5 et s'enregistrait).
+      rpe: showDone ? rpe : undefined,
       athleteFeedback: String(formData.get("feedback") || ""),
-      actualDurationMinutes: formData.get("actualDuration") ? Number(formData.get("actualDuration")) : undefined,
+      actualDurationMinutes: showDone && formData.get("actualDuration") ? Number(formData.get("actualDuration")) : undefined,
       distanceKm: formData.get("distanceKm") ? Number(formData.get("distanceKm")) : undefined,
       avgHr: formData.get("avgHr") ? Number(formData.get("avgHr")) : undefined,
       elevationGainM: formData.get("elevationGainM") ? Number(formData.get("elevationGainM")) : undefined,
@@ -126,19 +127,22 @@ export function StatusForm({
         <Field label="Nouveau jour" type="date" name="postponedToDate" required />
       ) : (
         <>
-          <label className="flex flex-col gap-1.5 text-sm">
-            <span className="font-medium text-ink-soft">Ressenti (RPE) — {rpe}/10</span>
-            <input type="range" min={1} max={10} value={rpe} onChange={(e) => setRpe(Number(e.target.value))} />
-          </label>
-
-          {outdoor && showDone ? (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <SessionDurationInput label="Temps effectif" name="actualDuration" defaultMinutes={initial?.actualMin ?? null} placeholder="en mouvement, ex. 1h30" />
-              <ElapsedTimeField defaultMinutes={initial?.elapsedMin} />
-            </div>
-          ) : (
-            <SessionDurationInput label="Durée réelle (facultatif)" name="actualDuration" defaultMinutes={initial?.actualMin ?? null} placeholder="45 min ou 1h30" />
+          {showDone && (
+            <label className="flex flex-col gap-1.5 text-sm">
+              <span className="font-medium text-ink-soft">Ressenti (RPE) — {rpe}/10</span>
+              <input type="range" min={1} max={10} value={rpe} onChange={(e) => setRpe(Number(e.target.value))} />
+            </label>
           )}
+
+          {showDone &&
+            (outdoor ? (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <SessionDurationInput label="Temps effectif" name="actualDuration" defaultMinutes={initial?.actualMin ?? null} placeholder="en mouvement, ex. 1h30" />
+                <ElapsedTimeField defaultMinutes={initial?.elapsedMin} />
+              </div>
+            ) : (
+              <SessionDurationInput label="Durée réelle (facultatif)" name="actualDuration" defaultMinutes={initial?.actualMin ?? null} placeholder="45 min ou 1h30" />
+            ))}
 
           {showDone && (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -158,7 +162,7 @@ export function StatusForm({
             <label className="flex cursor-pointer flex-col gap-1.5 rounded-2xl border border-dashed border-line p-3 text-sm hover:border-moss">
               <span className="font-medium text-ink-soft">📸 Photo de la séance (facultatif)</span>
               <span className="text-xs text-slate">
-                Une photo prise maintenant, façon BeReal — votre coach la verra sur la séance.
+                Une photo prise maintenant, façon BeReal — ton coach la verra sur la séance.
               </span>
               {/* capture="environment" ouvre directement l'appareil photo sur
                   mobile plutôt que la galerie : l'idée est une preuve prise sur
@@ -173,7 +177,13 @@ export function StatusForm({
             </label>
           )}
 
-          <TextAreaField label="Sensations, remarques" name="feedback" rows={3} defaultValue={initial?.feedback ?? ""} placeholder="Comment s'est passée la séance ?" />
+          <TextAreaField
+            label={showDone ? "Sensations, remarques" : "Pourquoi ? (facultatif)"}
+            name="feedback"
+            rows={3}
+            defaultValue={initial?.feedback ?? ""}
+            placeholder={showDone ? "Comment s'est passée la séance ?" : "Fatigue, météo, imprévu…"}
+          />
         </>
       )}
 

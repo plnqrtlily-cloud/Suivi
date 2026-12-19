@@ -54,9 +54,10 @@ function AthleteCard({
   today: string;
 }) {
   const alerts: string[] = [];
-  if (signals.acwrHighRisk) alerts.push(`charge en hausse rapide (${signals.acwrRatio?.toFixed(2)})`);
-  if (signals.missedRecently > 0) alerts.push(`${signals.missedRecently} séance(s) non réalisée(s)`);
-  if (signals.unvalidatedRecently > 0) alerts.push(`${signals.unvalidatedRecently} séance(s) sans retour`);
+  if (signals.acwrHighRisk) alerts.push(`charge en hausse rapide (ratio ${signals.acwrRatio?.toFixed(2).replace(".", ",")})`);
+  const pl = (n: number) => (n > 1 ? "s" : "");
+  if (signals.missedRecently > 0) alerts.push(`${signals.missedRecently} séance${pl(signals.missedRecently)} non réalisée${pl(signals.missedRecently)}`);
+  if (signals.unvalidatedRecently > 0) alerts.push(`${signals.unvalidatedRecently} séance${pl(signals.unvalidatedRecently)} sans retour`);
   if (signals.daysUntilNextWorkout === null) alerts.push("plus rien de programmé");
   else if (signals.daysUntilNextWorkout > 7) alerts.push(`prochaine séance dans ${signals.daysUntilNextWorkout} j`);
 
@@ -216,6 +217,7 @@ export default async function CoachDashboardPage({
       journalNote: batch.journalByAthlete.get(athleteId) ?? null,
       signals: computeRosterSignals({
         allWorkouts: batch.lastWorkoutsByAthlete.get(athleteId) ?? [],
+        acwrWorkouts: batch.acwrWorkoutsByAthlete.get(athleteId) ?? [],
         imports: batch.importsByAthlete.get(athleteId) ?? [],
         lastCheckinDate: checkin?.check_date ?? null,
         today,

@@ -341,9 +341,14 @@ function ActiveInjury({ injury, sports, today, onEdit }: { injury: InjuryView; s
           </p>
           <ThreadLink injury={injury} />
         </div>
-        <div className="text-right">
+        {/* Sur téléphone, « douleur » et la tendance passent sur deux lignes :
+            sur une seule, elles écrasaient le nom et la date de la blessure. */}
+        <div className="shrink-0 text-right">
           <p className={`text-[22px] font-bold leading-none tracking-tight ${pain >= 6 ? "text-[#a4492a]" : pain >= 3 ? "text-[#b07a1c]" : "text-moss-dark"}`}>{pain}/10</p>
-          <p className="text-[11.5px] text-slate">douleur · {trend}</p>
+          <p className="text-[11.5px] leading-tight text-slate">
+            douleur<span className="hidden sm:inline"> · </span>
+            <span className="block whitespace-nowrap sm:inline">{trend}</span>
+          </p>
         </div>
         <button type="button" onClick={onEdit} aria-label="Modifier" title="Modifier" className="flex h-8 w-8 items-center justify-center rounded-full text-slate hover:bg-white">
           <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">

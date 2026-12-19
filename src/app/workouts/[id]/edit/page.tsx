@@ -3,7 +3,7 @@ import { cleanStructureJson } from "@/lib/structure-clean";
 import { getCurrentUser, findUserById } from "@/lib/auth";
 import { getWorkoutById, getBlocksForWorkout, getResourcesForCoach, getCoachExerciseHistory, getLatestExerciseMaxes, getLatestMeasurements } from "@/lib/queries";
 import { zoneLabelsFor } from "@/lib/zone-labels";
-import { Nav } from "@/components/nav";
+import { AppShell } from "@/components/app-shell";
 import { WorkoutForm } from "@/app/coach/athletes/[athleteId]/new-workout/workout-form";
 import type { BlockRow } from "@/app/coach/athletes/[athleteId]/new-workout/strength-builder";
 import type { IntervalItem } from "@/app/coach/athletes/[athleteId]/new-workout/interval-builder";
@@ -97,8 +97,7 @@ export default async function EditWorkoutPage({ params }: { params: Promise<{ id
   })();
 
   return (
-    <div className="min-h-screen bg-paper">
-      <Nav user={user} />
+    <AppShell user={user}>
       <main className="mx-auto max-w-5xl px-4 sm:px-6 py-10">
         <p className="text-sm text-slate">
           {athlete?.first_name} {athlete?.last_name} · {longDate}
@@ -134,6 +133,6 @@ export default async function EditWorkoutPage({ params }: { params: Promise<{ id
           zones={zoneLabelsFor(latest)}
         />
       </main>
-    </div>
+    </AppShell>
   );
 }

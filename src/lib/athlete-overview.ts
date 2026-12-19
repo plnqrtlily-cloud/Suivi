@@ -262,7 +262,7 @@ export function buildAttention(params: {
     items.push({
       tone: "alert",
       title: `Blessure en cours : ${activeInjury.zone.toLowerCase()}`,
-      text: `Déclarée le ${shortDate(activeInjury.date_start)}. À garder en tête pour les séances à venir.`,
+      text: `Déclarée le ${shortDate(activeInjury.date_start)}, à garder en tête pour les séances à venir.`,
       action: { label: "Voir la santé", href: `${base}?tab=sante` },
     });
   }

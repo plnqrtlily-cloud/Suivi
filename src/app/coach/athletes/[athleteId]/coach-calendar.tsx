@@ -167,6 +167,10 @@ export function CoachCalendar({ data }: { data: CoachCalendarData }) {
   // Aujourd'hui hors de l'écran : -1 avant, 1 après (bouton « Aujourd'hui » flottant).
   const [todayDir, setTodayDir] = useState<-1 | 0 | 1>(0);
   const [loadingDir, setLoadingDir] = useState<-1 | 0 | 1>(0);
+  // Téléphone (2 jours par écran) : le titre, le bilan et l'adresse suivent la
+  // semaine du jour affiché, et non une fenêtre glissante de 7 jours qui, en
+  // fin de semaine, annonçait déjà la semaine suivante.
+  const [narrow, setNarrow] = useState(false);
 
   // Sur téléphone, le panneau de détail s'ouvre sous le calendrier : on l'amène à l'écran.
   useEffect(() => {
@@ -182,6 +186,16 @@ export function CoachCalendar({ data }: { data: CoachCalendarData }) {
   }, [toast]);
 
   const allDays = useMemo(() => weeks.flatMap((w) => w.days), [weeks]);
+  useEffect(() => {
+    const sc = scrollerRef.current;
+    if (!sc || view !== "week") return;
+    const ro = new ResizeObserver(() => {
+      const col = sc.querySelector<HTMLElement>("[data-date]");
+      if (col) setNarrow(sc.clientWidth < (col.offsetWidth + GAP) * 4.5);
+    });
+    ro.observe(sc);
+    return () => ro.disconnect();
+  }, [view]);
   const findEntry = (id: string) => {
     for (const d of allDays) {
       const e = d.entries.find((x) => x.id === id);
@@ -413,7 +427,7 @@ export function CoachCalendar({ data }: { data: CoachCalendarData }) {
       const u = new URL(window.location.href);
       u.searchParams.set("view", view);
       if (view === "week") {
-        u.searchParams.set("week", String(Math.round(daysBetween(mondayOf(data.today), mondayOf(addDays(focus, 3))) / 7)));
+        u.searchParams.set("week", String(Math.round(daysBetween(mondayOf(data.today), mondayOf(narrow ? focus : addDays(focus, 3))) / 7)));
         u.searchParams.delete("month");
       } else {
         u.searchParams.set("month", focus.slice(0, 7));
@@ -422,7 +436,7 @@ export function CoachCalendar({ data }: { data: CoachCalendarData }) {
       if (u.href !== window.location.href) window.history.replaceState(null, "", u.pathname + u.search);
     }, 350);
     return () => clearTimeout(t);
-  }, [view, focus, data.today]);
+  }, [view, focus, data.today, narrow]);
 
   function switchView(v: "week" | "month") {
     if (v === view) return;
@@ -484,7 +498,8 @@ export function CoachCalendar({ data }: { data: CoachCalendarData }) {
   const head = useMemo(() => {
     if (view === "week") {
       const i = Math.max(0, allDays.findIndex((d) => d.date === focus));
-      const vis = allDays.slice(i, i + 7);
+      const own = narrow ? weeks.find((x) => x.days.some((d) => d.date === focus)) : undefined;
+      const vis = own ? own.days : allDays.slice(i, i + 7);
       const mid = vis[Math.min(3, vis.length - 1)]?.date ?? focus;
       const w = weeks.find((x) => x.days.some((d) => d.date === mid));
       const a = parse(vis[0]?.date ?? focus);
@@ -505,36 +520,47 @@ export function CoachCalendar({ data }: { data: CoachCalendarData }) {
     const names = Array.from(new Set(inMonth.map((w) => w.period).filter(Boolean)));
     const stats = { ...EMPTY_STATS };
     for (const w of inMonth)
-      for (const day of w.days.filter((d) => d.date.startsWith(monthKey)))
+      for (const day of w.days.filter((d) => d.date.startsWith(monthKey))) {
+        // Mêmes règles que le bilan de chaque semaine (cf. lib/coach-calendar) :
+        // objectifs à part, une séance n'est faite qu'une fois son retour
+        // validé, une activité hors programme compte comme faite.
         for (const e of day.entries) {
-          if (e.isGoal && e.kind === "workout" && !e.plannedMin) continue;
-          const realised = e.status === "done" || e.status === "tovalidate" || e.status === "hors";
+          if (e.isGoal) continue;
+          if (e.kind === "workout" && e.inWeek === false) continue;
+          const realised = e.status === "done" || e.status === "hors";
+          stats.total++;
           if (e.kind === "workout") {
-            stats.total++;
-            if (e.status === "done" || e.status === "tovalidate") stats.done++;
+            if (e.status === "done") stats.done++;
             stats.plannedMinutes += e.plannedMin || 0;
             stats.plannedLoad += (e.plannedMin || 0) * (e.plannedRpe || 0);
-          }
+          } else stats.done++;
           if (realised) {
             const min = e.realMin ?? e.plannedMin ?? 0;
             stats.minutes += min;
             stats.load += min * (e.rpe || 0);
           }
         }
+        for (const ev of day.events) {
+          if (ev.kind !== "entrainement" || ev.startDate !== day.date) continue;
+          stats.total++;
+          stats.plannedMinutes += ev.durationMinutes || 0;
+        }
+      }
     return {
       title: `${MONTHS[m - 1].charAt(0).toUpperCase()}${MONTHS[m - 1].slice(1)} ${y}`,
       subtitle: inMonth.length ? `Semaines ${inMonth[0].number} à ${inMonth[inMonth.length - 1].number}${names.length ? ` · ${names.join(", ")}` : ""}` : "",
       stats,
       week: null,
     };
-  }, [view, focus, monthKey, allDays, weeks]);
+  }, [view, focus, monthKey, allDays, weeks, narrow]);
 
   // Brouillons (de ce coach) sur la période affichée : publiables d'un coup.
   const draftIds = useMemo(() => {
     const i = Math.max(0, allDays.findIndex((d) => d.date === focus));
-    const shown = view === "week" ? allDays.slice(i, i + 7) : allDays.filter((d) => d.date.startsWith(monthKey));
+    const own = narrow ? weeks.find((x) => x.days.some((d) => d.date === focus)) : undefined;
+    const shown = view === "week" ? (own ? own.days : allDays.slice(i, i + 7)) : allDays.filter((d) => d.date.startsWith(monthKey));
     return shown.flatMap((d) => d.entries.filter((e) => e.kind === "workout" && e.isDraft && e.createdByMe).map((e) => e.id));
-  }, [view, focus, monthKey, allDays]);
+  }, [view, focus, monthKey, allDays, weeks, narrow]);
 
   const s = head.stats;
   const bar = (v: number, of: number) => `${of ? Math.min(100, Math.round((v / of) * 100)) : 0}%`;
@@ -650,7 +676,7 @@ export function CoachCalendar({ data }: { data: CoachCalendarData }) {
         <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
           <p className="text-[13px] text-slate">
             {head.week.toPlace.length === 0
-              ? `Préparez des séances que ${data.athleteName} placera lui-même dans sa semaine.`
+              ? `Préparez des séances que ${data.athleteName} placera ${data.isFemale ? "elle" : "lui"}-même dans sa semaine.`
               : head.week.toPlace.filter((x) => !x.date).length
                 ? `${data.athleteName} n'a pas encore placé ${head.week.toPlace.filter((x) => !x.date).length} séance${head.week.toPlace.filter((x) => !x.date).length > 1 ? "s" : ""} de cette semaine.`
                 : `${data.athleteName} a placé les séances proposées pour cette semaine.`}
@@ -940,7 +966,8 @@ function FormeLine({ day, hoverForme, setHoverForme, compact }: { day: CalDay; h
         onMouseLeave={() => setHoverForme(null)}
         onClick={(e) => { e.stopPropagation(); if (f) setHoverForme(hoverForme === day.date ? null : day.date); }}
         aria-label="Forme du jour"
-        className={`inline-flex items-center gap-1.5 ${compact ? "text-[11.5px]" : "text-xs"} font-semibold`}
+        // Hauteur de doigt (28 px) sans changer la mise en page : marge négative.
+        className={`-my-1.5 inline-flex min-h-7 items-center gap-1.5 py-1.5 ${compact ? "text-[11.5px]" : "text-xs"} font-semibold`}
         style={{ color: f ? (low ? "#8a3a1f" : "#37413f") : "#9aa39c" }}
       >
         <span className="h-2 w-2 rounded-full" style={{ background: f ? (low ? "#d9822b" : "#1b4b4f") : "#d5dbda" }} />

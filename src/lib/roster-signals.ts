@@ -62,13 +62,17 @@ export async function getRosterSignals(athleteId: string, today: string): Promis
  */
 export function computeRosterSignals(params: {
   allWorkouts: Workout[];
+  /** Séances des 28 derniers jours : la charge chronique du ratio porte sur 4 semaines. */
+  acwrWorkouts: Workout[];
   imports: { activity_date: string; duration_minutes: number | null; rpe: number | null }[];
   lastCheckinDate: string | null;
   today: string;
   recentFromISO: string;
 }): RosterSignals {
-  const { allWorkouts, imports, lastCheckinDate, today, recentFromISO } = params;
-  const acwr = computeAcwr(allWorkouts, imports as any, today);
+  const { allWorkouts, acwrWorkouts, imports, lastCheckinDate, today, recentFromISO } = params;
+  // Les seules séances récentes (14 jours) sous-estimaient la charge chronique
+  // et gonflaient le ratio : fausses alertes « charge en hausse rapide ».
+  const acwr = computeAcwr(acwrWorkouts, imports as any, today);
   const recentPast = allWorkouts.filter((w) => w.date >= recentFromISO && w.date < today);
 
   const futureWorkouts = allWorkouts

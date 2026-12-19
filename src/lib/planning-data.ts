@@ -12,14 +12,15 @@ import type { PlanItem, PlanBlock, PlanStatus } from "@/app/coach/planification/
 function planStatus(status: string, date: string, today: string, validated = false): PlanStatus {
   switch (status) {
     case "done":
-      return validated ? "valid" : "done";
     case "partial":
-      return "part";
+      return validated ? "valid" : "done";
     case "not_done":
-    case "postponed":
       return "miss";
+    case "postponed":
+      return "postponed";
     default:
-      return date < today ? "miss" : "todo";
+      // Date passée sans retour : l'athlète n'a rien dit, ce n'est pas un échec.
+      return date < today ? "noreport" : "todo";
   }
 }
 

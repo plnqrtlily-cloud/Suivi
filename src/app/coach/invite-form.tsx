@@ -60,11 +60,15 @@ export function InviteForm({
   emailReady = false,
   onDone,
   coachCode,
+  autoFocus = false,
 }: {
   pending?: PendingInvite[];
   emailReady?: boolean;
   onDone?: () => void;
   coachCode?: string;
+  /** Seulement dans la fenêtre « Inviter » : en pleine page (Paramètres), le
+   *  clavier du téléphone s'ouvrait dès l'arrivée. */
+  autoFocus?: boolean;
 }) {
   const router = useRouter();
   const [busy, start] = useTransition();
@@ -150,7 +154,7 @@ export function InviteForm({
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1">
               <span className="text-xs font-medium text-slate">Prénom</span>
-              <input name="firstName" placeholder="Léa" className={field} autoFocus />
+              <input name="firstName" placeholder="Léa" className={field} autoFocus={autoFocus} />
             </label>
             <label className="flex flex-col gap-1">
               <span className="text-xs font-medium text-slate">E-mail (facultatif)</span>
@@ -302,7 +306,7 @@ export function InviteButton({ pending, emailReady, coachCode }: { pending: Pend
                 ×
               </button>
             </div>
-            <InviteForm pending={pending} emailReady={emailReady} coachCode={coachCode} onDone={() => setOpen(false)} />
+            <InviteForm pending={pending} emailReady={emailReady} coachCode={coachCode} onDone={() => setOpen(false)} autoFocus />
           </div>
         </div>
       )}

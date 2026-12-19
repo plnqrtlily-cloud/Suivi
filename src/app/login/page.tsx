@@ -22,13 +22,13 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         </p>
         <LoginForm inviteToken={inv ? invite : undefined} />
         <p className="mt-4 text-sm text-slate">
-          <Link href="/forgot-password" className="text-moss-dark underline">
+          <Link href="/forgot-password" className="py-2 text-moss-dark underline">
             Mot de passe oublié ?
           </Link>
         </p>
         <p className="mt-2 text-sm text-slate">
           Pas encore de compte ?{" "}
-          <Link href={inv ? `/register?invite=${invite}` : "/register"} className="text-moss-dark underline">
+          <Link href={inv ? `/register?invite=${invite}` : "/register"} className="py-2 text-moss-dark underline">
             Créer un compte
           </Link>
         </p>
