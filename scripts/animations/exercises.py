@@ -1,4 +1,4 @@
-# Les 38 exercices animés. Chaque exercice : une pose de départ, des étapes
+# Les exercices animés. Chaque exercice : une pose de départ, des étapes
 # (pose d'arrivée, durée, nom, consigne, repères). Génération :
 #   python3 scripts/animations/build.py            (tous)
 #   python3 scripts/animations/build.py goblet-squat
@@ -791,3 +791,340 @@ add(Exercise(
         Phase(n_mid, 0.9, "Genoux vers le haut", "Buste droit, les deux genoux pivotent ensemble"),
         Phase(n_a, 0.9, "Basculer", "Les deux jambes passent de l'autre côté", nm),
     ], view="top", anchor=None, ground=False, zoom=1.25, cx=320, view_note="Vue de dessus · assis au sol"))
+
+
+# ======================================================== Ajouts (déc. 2026)
+# Séances de Laura : prévention épaule, bas et haut du corps.
+
+# ------------------------------------------------------------- Leg extension
+LE_SEAT = GY - 74
+
+
+@prop()
+def le_machine(d, j, ctx):
+    d.rounded_rectangle([P(250, LE_SEAT), P(330, LE_SEAT + 12)], radius=3 * S, fill=PROP_DARK)  # assise
+    d.rounded_rectangle([P(238, LE_SEAT - 96), P(250, LE_SEAT + 6)], radius=3 * S, fill=PROP_DARK)  # dossier
+    d.rectangle([P(282, LE_SEAT + 12), P(292, GY)], fill=PROP)
+    a = j["ankleR"]
+    disc(d, (a[0] + 4, a[1] + 8), 9, ORANGE)  # boudin
+
+
+le0 = dict(STAND, t=96, h=92, root=(266, LE_SEAT - 8), thR=0, shR=-88, ftR=-10, thL=0, shL=-88, ftL=-10)
+le0 = solve(le0, wristR=(300, LE_SEAT + 4), wristL=(298, LE_SEAT + 6), elbowR=-1, elbowL=-1)
+le1 = dict(le0, shR=-4, ftR=80, shL=-4, ftL=80)
+add(Exercise(
+    "leg-extension.gif", le0, [
+        Phase(le1, 1, "Tendre", "Tendre la jambe jusqu'en haut",
+              [("arrow", ("off", "ankleR", 22, 10), 0, -40, "", (0, 0)), ("tag", ("off", "kneeR", -30, -22), "cuisse collée au siège", "rm")]),
+        Phase(le1, 1, "Tenir", "Contracter la cuisse, jambe tendue", hold=True),
+        Phase(le0, 3, "Descendre", "Lentement, sans laisser tomber la charge",
+              [("tag", ("off", "kneeR", -30, -22), "cuisse collée au siège", "rm")]),
+    ], anchor=None, props=[le_machine], zoom=1.3, cx=300))
+
+
+# ---------------------------------------------------------------- Hollow hold
+hh0 = dict(LIE, root=(330, BODY), uaR=180, faR=180, uaL=180, faL=180, thR=0, shR=0, ftR=90, thL=0, shL=0, ftL=90)
+hh1 = dict(hh0, t=164, h=158, uaR=170, faR=170, uaL=170, faL=170, thR=14, shR=14, ftR=80, thL=14, shL=14, ftL=80)
+add(Exercise(
+    "hollow-hold.gif", hh0, [
+        Phase(hh1, 1.2, "Se mettre en creux", "Épaules et jambes décollent, bas du dos plaqué",
+              [("arrow", ("off", "ankleR", 10, -10), 0, -26, "", (0, 0)), ("arrow", ("off", "shoulder", 0, -16), 0, -22, "", (0, 0))]),
+        Phase(hh1, 4, "Tenir", "Le bas du dos reste collé au sol",
+              [("ring", ("off", "hip", -22, 6), "bas du dos plaqué", (24, -34))], hold=True),
+        Phase(hh0, 1, "Relâcher", "Puis recommencer"),
+    ], anchor=None, zoom=1.6, cx=320))
+
+
+# ---------------------------------------------------------- Serratus punch
+SP_A = (196, HU - 46)
+sp0 = dict(STAND, root=(300, HU), uaL=-80, faL=-80, uaR=0, faR=0, k_uaR=0.86, k_faR=0.95)
+sp1 = dict(sp0, k_uaR=1.04, k_faR=1.0)
+add(Exercise(
+    "serratus-punch.gif", sp0, [
+        Phase(sp1, 1, "Pousser", "Le poing part loin devant, l'omoplate avance",
+              [("arrow", ("off", "handR", 14, 0), 30, 0, "", (0, 0)), ("tag", ("off", "elbowR", 0, -22), "coude tendu", "mm")]),
+        Phase(sp1, 1, "Tenir", "Sans plier le coude ni tourner le buste", hold=True),
+        Phase(sp0, 1.2, "Revenir", "L'omoplate recule, le bras reste tendu"),
+    ], anchor=None, props=[band(SP_A, "handR")]), glue="ankleR")
+
+
+# ------------------------------------------- Développé explosif à l'élastique
+DE_A = (176, HU - 40)
+de_chest = solve(mb, wristR=(mbj["shoulder"][0] + 22, mbj["shoulder"][1] + 14), wristL=(mbj["shoulder"][0] + 20, mbj["shoulder"][1] + 16), elbowR=-1, elbowL=-1)
+de_out = solve(mb, wristR=(mbj["shoulder"][0] + 84, mbj["shoulder"][1] + 2), wristL=(mbj["shoulder"][0] + 82, mbj["shoulder"][1] + 4), elbowR=-1, elbowL=-1)
+add(Exercise(
+    "developpe-explosif-elastique.gif", de_chest, [
+        Phase(de_out, 0.4, "Pousser vite", "Le plus vite possible, depuis la poitrine",
+              [("arrow", ("off", "handR", 30, -22), 46, 0, "", (0, 0))], kind="out"),
+        Phase(de_out, 0.5, "Bras tendus", "Gainage serré, sans se pencher", hold=True),
+        Phase(de_chest, 1.2, "Revenir", "Contrôler le retour contre l'élastique"),
+    ], anchor=None, props=[band(DE_A, "handR")]), glue="ankleR")
+
+
+# ------------------------------------------------- Landmine press un bras
+LM_A = (566, GY - 4)
+lm = solve(dict(STAND, t=84), hip=(300, HU + 8), ankleR=(338, A), ankleL=(262, A))
+lmj = fk(lm, lm["root"])
+lm_sh = lmj["shoulder"]
+lm = solve(lm, wristL=(lmj["hip"][0] + 8, lmj["hip"][1] - 6), elbowL=-1)
+lm_low = solve(lm, wristR=(lm_sh[0] + 14, lm_sh[1] + 2), elbowR=-1)
+lm_top = solve(lm, wristR=(lm_sh[0] + 80, lm_sh[1] - 24), elbowR=-1)
+
+
+@prop(behind=False)
+def landmine_bar(d, j, ctx):
+    h = j["handR"]
+    dx, dy = h[0] - LM_A[0], h[1] - LM_A[1]
+    n = math.hypot(dx, dy) or 1
+    end = (h[0] + dx / n * 10, h[1] + dy / n * 10)
+    seg(d, LM_A, end, 6, PROP_DARK)
+    d.rounded_rectangle([P(LM_A[0] - 10, LM_A[1] - 6), P(LM_A[0] + 10, LM_A[1] + 4)], radius=2 * S, fill=PROP_DARK)
+    disc(d, (h[0] + dx / n * -40, h[1] + dy / n * -40), 13, ORANGE)
+
+
+add(Exercise(
+    "landmine-press.gif", lm_low, [
+        Phase(lm_top, 1.2, "Pousser", "En diagonale, vers le haut et l'avant",
+              [("arrow", ("off", "handR", 4, -20), 30, -16, "", (0, 0)),
+               ("hline", ("off", "head", 0, -2), 360, 520, "max : hauteur des yeux")]),
+        Phase(lm_low, 2, "Redescendre", "La barre revient devant l'épaule",
+              [("vline", "hip", "buste gainé", 60)]),
+    ], anchor=None, props=[landmine_bar]), glue="ankleR")
+
+
+# ------------------------------------------------------- Low row élastique
+LR_A = (500, HU - 30)
+lr = solve(dict(STAND, t=88), hip=(300, HU + 6), ankleR=(316, A), ankleL=(296, A))
+lrj = fk(lr, lr["root"])
+lr_sh = lrj["shoulder"]
+lr0 = solve(lr, wristR=(lr_sh[0] + 78, lr_sh[1] + 26), wristL=(lr_sh[0] + 76, lr_sh[1] + 28), elbowR=-1, elbowL=-1)
+lr1 = solve(lr, wristR=(lr_sh[0] + 20, lr_sh[1] + 62), wristL=(lr_sh[0] + 18, lr_sh[1] + 64), elbowR=-1, elbowL=-1)
+add(Exercise(
+    "low-row-elastique.gif", lr0, [
+        Phase(lr1, 1.2, "Tirer", "Les coudes reculent le long du corps",
+              [("arrow", ("off", "elbowR", -10, 0), -30, 0, "", (0, 0)), ("tag", ("off", "shoulder", -8, -28), "épaules basses", "rm")]),
+        Phase(lr1, 1, "Tenir", "Omoplates serrées et basses", hold=True),
+        Phase(lr0, 2, "Revenir", "Bras tendus, sans hausser les épaules"),
+    ], anchor=None, props=[band(LR_A, "handR")]), glue="ankleR")
+
+
+# ---------------------------------------------------- À quatre pattes (base)
+QH = (260, GY - 64)  # hanche, genou au sol à la verticale
+QSH = (316, GY - 94)  # épaule au-dessus des mains
+quad = dict(STAND, t=ang(QH, QSH), h=0, face=-60, root=QH,
+            thR=-90, shR=180, ftR=180, thL=-90, shL=180, ftL=180)
+quad = solve(quad, wristR=(QSH[0] + 2, GY - 8), wristL=(QSH[0] - 2, GY - 8), elbowR=-1, elbowL=-1)
+
+# ----------------------------------------------------------------- Bird dog
+bd1 = dict(quad, uaR=4, faR=4, thL=176, shL=176, ftL=-94)
+bd2 = dict(quad, uaL=4, faL=4, thR=176, shR=176, ftR=-94)
+bd_m = [("hline", "hip", 180, 330, "bassin immobile"), ("line", "hip", "neck", "dos plat", 14, (0, -26))]
+add(Exercise(
+    "bird-dog.gif", quad, [
+        Phase(bd1, 1.5, "Allonger", "Bras et jambe opposés, jusqu'à l'horizontale", bd_m),
+        Phase(bd1, 1.5, "Tenir", "Le bassin ne bascule pas", bd_m, hold=True),
+        Phase(quad, 1.2, "Revenir", "Lentement, sans s'affaisser"),
+        Phase(bd2, 1.5, "Autre côté", "Bras et jambe opposés, jusqu'à l'horizontale", bd_m),
+        Phase(quad, 1.2, "Revenir ", "Lentement, sans s'affaisser"),
+    ], anchor=None, zoom=1.4, cx=290))
+
+# ---------------------------------------------------------- Gainage de l'ours
+bear = solve(dict(quad, ftR=-50, ftL=-50), ankleR=(228, GY - 20), ankleL=(224, GY - 20), kneeR=1, kneeL=1)
+add(Exercise(
+    "gainage-ours.gif", quad, [
+        Phase(bear, 1, "Décoller les genoux", "Les genoux décollent de 3 cm, pas plus",
+              [("arrow", ("off", "kneeR", 0, 16), 0, -16, "", (0, 0))]),
+        Phase(bear, 20, "Tenir", "Dos plat, genoux juste au-dessus du sol",
+              [("line", "hip", "neck", "dos plat", 14, (0, -26)), ("tag", ("off", "kneeR", 18, 16), "3 cm", "lm")], hold=True, frames=40),
+        Phase(quad, 1, "Reposer", "Reposer les genoux doucement"),
+    ], anchor=None, zoom=1.4, cx=290))
+
+
+# ------------------------------------------------------- Tractions TRX
+TRX_ANK = (476, A)
+TRX_LOW, TRX_HIGH = 156, 136  # inclinaison du corps (bras tendus / poitrine aux mains)
+
+
+def trx_shoulder(alpha):
+    hip = off(TRX_ANK, alpha, L["thigh"] + L["shin"])
+    return off(hip, alpha, L["torso"] - 8)
+
+
+def circles(c1, r1, c2, r2):
+    d = math.dist(c1, c2)
+    a = (r1 * r1 - r2 * r2 + d * d) / (2 * d)
+    h = math.sqrt(max(0, r1 * r1 - a * a))
+    mx, my = c1[0] + a * (c2[0] - c1[0]) / d, c1[1] + a * (c2[1] - c1[1]) / d
+    return [(mx + h * (c2[1] - c1[1]) / d, my - h * (c2[0] - c1[0]) / d), (mx - h * (c2[1] - c1[1]) / d, my + h * (c2[0] - c1[0]) / d)]
+
+
+# Poignées : à 84 px des épaules bras tendus, à 36 px poitrine aux mains (au-dessus du corps).
+TRX_H = min(circles(trx_shoulder(TRX_LOW), 84, trx_shoulder(TRX_HIGH), 36), key=lambda q: q[1])
+TRX_TOP = (TRX_H[0] - 10, 30)
+
+
+def trx_pose(alpha, bend=1):
+    hip = off(TRX_ANK, alpha, L["thigh"] + L["shin"])
+    q = dict(STAND, t=alpha, h=alpha, face=alpha - 90, root=hip,
+             thR=alpha + 180, shR=alpha + 180, thL=alpha + 180, shL=alpha + 180, ftR=72, ftL=72)
+    return solve(q, wristR=(TRX_H[0] + 2, TRX_H[1]), wristL=(TRX_H[0] - 2, TRX_H[1]), elbowR=bend, elbowL=bend)
+
+
+trx_low = trx_pose(TRX_LOW)
+trx_top = trx_pose(TRX_HIGH)
+
+
+@prop()
+def trx_straps(d, j, ctx):
+    d.rounded_rectangle([P(TRX_TOP[0] - 8, TRX_TOP[1] - 8), P(TRX_TOP[0] + 8, TRX_TOP[1])], radius=2 * S, fill=PROP_DARK)
+    d.line([P(*TRX_TOP), P(*j["handR"])], fill=PROP_DARK, width=3 * S)
+
+
+add(Exercise(
+    "tractions-trx.gif", trx_low, [
+        Phase(trx_top, 1.2, "Tirer", "La poitrine monte vers les mains",
+              [("arrow", ("off", "shoulder", 0, -14), -14, -30, "", (0, 0)), ("line", "ankleR", "shoulder", "corps gainé", 8, (40, 30))]),
+        Phase(trx_top, 1, "Tenir", "Omoplates serrées", hold=True),
+        Phase(trx_low, 2, "Redescendre", "Jusqu'aux bras tendus, le corps reste droit"),
+    ], anchor=None, props=[trx_straps], view_note="Plus le corps est vertical, plus c'est facile"))
+
+
+# ------------------------------------------------- Extensions de poignet
+EW_SEAT = GY - 58
+
+
+@prop()
+def ew_bench(d, j, ctx):
+    d.rounded_rectangle([P(196, EW_SEAT), P(300, EW_SEAT + 10)], radius=3 * S, fill=PROP_DARK)
+    for x in (206, 286):
+        d.rectangle([P(x, EW_SEAT + 10), P(x + 6, GY)], fill=PROP)
+
+
+def ew_angle(ctx):
+    t, ph = ctx["t"], ctx["phase"]
+    lo, hi = -62, 22
+    if t is None:
+        return lo
+    e = ease(t)
+    if ph.label == "Monter":
+        return lo + (hi - lo) * e
+    if ph.label == "Tenir":
+        return hi
+    return hi + (lo - hi) * e
+
+
+@prop(behind=False)
+def ew_hand(d, j, ctx):
+    w = j["wristR"]
+    a = ew_angle(ctx)
+    tip = off(w, a, 16)
+    seg(d, w, tip, 9, INK)
+    c = off(w, a, 18)
+    d.ellipse([P(c[0] - 11, c[1] - 11), P(c[0] + 11, c[1] + 11)], outline=ORANGE, width=5 * S)
+    disc(d, c, 3, ORANGE)
+
+
+ew = dict(STAND, t=66, h=40, face=-40, root=(250, EW_SEAT - 4), thR=0, shR=-90, thL=0, shL=-90, ftR=0, ftL=0)
+ew = solve(ew, ankleR=(306, A), ankleL=(302, A), kneeR=1, kneeL=1)
+ewj = fk(ew, ew["root"])
+ew = solve(ew, wristR=(ewj["kneeR"][0] + 6, ewj["kneeR"][1] - 9), wristL=(ewj["kneeL"][0] - 18, ewj["kneeL"][1] - 10), elbowR=-1, elbowL=-1)
+ew["k_faR"] = 1.0
+add(Exercise(
+    "extensions-poignet.gif", ew, [
+        Phase(ew, 1, "Monter", "Seul le poignet bouge, l'avant-bras reste posé",
+              [("tag", ("off", "elbowR", 10, -40), "avant-bras posé", "mm")]),
+        Phase(ew, 1, "Tenir", "Dos de la main vers le haut", hold=True),
+        Phase(ew, 2, "Descendre", "Lentement, le poignet plie vers le bas"),
+    ], anchor=None, props=[ew_bench, ew_hand], zoom=1.6, cx=280))
+
+
+# ------------------------------------------------------- Sauts sur disques
+DISC_X, DISC_TOP = 400, GY - 8
+
+
+@prop()
+def floor_plates(d, j, ctx):
+    for x0 in (366, 470):
+        d.rounded_rectangle([P(x0, DISC_TOP), P(x0 + 70, GY)], radius=2 * S, fill=PROP_DARK)
+
+
+sd_g = stance((300, HU + 10), 300)
+sd_g["ftR"] = sd_g["ftL"] = -10
+sd_g = solve(sd_g, ankleR=(302, A - 4), ankleL=(298, A - 4))
+sd_air1 = stance((352, HU - 24), 352, ay=A - 34)
+sd_air1["ftR"] = sd_air1["ftL"] = -40
+sd_p = stance((400, DISC_TOP - 6 - 104), 400, ay=DISC_TOP - 6)
+sd_air2 = dict(sd_air1)
+sd_m = [("ring", "toeR", "avant du pied", (18, -14))]
+add(Exercise(
+    "sauts-sur-disques.gif", sd_g, [
+        Phase(sd_air1, 0.2, "Sauter sur le disque", "Pieds joints, rebondir vite", kind="out"),
+        Phase(sd_p, 0.2, "Sauter sur le disque", "Pieds joints, rebondir vite", sd_m, kind="in"),
+        Phase(sd_air2, 0.2, "Revenir", "Le plus vite possible, sans s'écraser", kind="out"),
+        Phase(sd_g, 0.2, "Revenir", "Le plus vite possible, sans s'écraser", sd_m, kind="in"),
+    ], anchor=None, props=[floor_plates], hold_frames=6,
+    view_note="Puis se décaler vers le disque suivant · stop dès que la vitesse baisse"))
+
+
+# -------------------------------------------------------- Cercles de genoux
+cg_a = solve(up(t=62, h=60, face=-50), hip=(292, HU + 22), ankleR=(320, A), ankleL=(316, A))
+cg_b = solve(up(t=66, h=62, face=-50), hip=(286, HU + 32), ankleR=(320, A), ankleL=(316, A))
+cg_c = solve(up(t=60, h=60, face=-50), hip=(300, HU + 16), ankleR=(320, A), ankleL=(316, A))
+for q in (cg_a, cg_b, cg_c):
+    jj = fk(q, q["root"])
+    q.update(solve(q, wristR=(jj["kneeR"][0] + 2, jj["kneeR"][1] - 6), wristL=(jj["kneeL"][0] - 2, jj["kneeL"][1] - 6), elbowR=-1, elbowL=-1))
+cg_m = [("ring", "kneeR", "petits cercles", (20, -22))]
+add(Exercise(
+    "cercles-genoux.gif", cg_a, [
+        Phase(cg_b, 0.6, "Tourner", "Mains sur les genoux, petits cercles", cg_m, kind="lin"),
+        Phase(cg_c, 0.6, "Tourner", "Mains sur les genoux, petits cercles", cg_m, kind="lin"),
+        Phase(cg_a, 0.6, "Tourner", "Mains sur les genoux, petits cercles", cg_m, kind="lin"),
+        Phase(cg_b, 0.6, "Autre sens", "Puis dans l'autre sens", cg_m, kind="lin"),
+        Phase(cg_a, 0.6, "Autre sens", "Puis dans l'autre sens", cg_m, kind="lin"),
+    ], anchor=None, hold_frames=0, ghost=False), glue="ankleR")
+
+
+# --------------------------------------- Rotation explosive à l'élastique
+def rot_pose(tdeg):
+    q = dict(TOP_STAND, t=tdeg, face=tdeg - 180)
+    tgt = off(TOPC, tdeg - 180, 92)
+    return solve(q, wristR=(tgt[0] - 3, tgt[1]), wristL=(tgt[0] + 3, tgt[1]), elbowR=-1, elbowL=1, view="top")
+
+
+ro_a = rot_pose(50)
+ro_b = rot_pose(132)
+add(Exercise(
+    "rotation-explosive-elastique.gif", ro_a, [
+        Phase(ro_b, 0.4, "Tourner vite", "Le buste tourne d'un coup, bras tendus", [("arrow", ("off", "handL", 20, 6), 40, -10, "", (0, 0))], kind="out"),
+        Phase(ro_b, 0.4, "Bloquer", "Stopper net, gainage serré", hold=True),
+        Phase(ro_a, 1.4, "Revenir", "Lentement, contre l'élastique"),
+    ], view="top", anchor=None, props=[pa_band], ground=False, zoom=1.3, cx=300, cy=190,
+    view_note="Vue de dessus · pieds en position vélo, l'élastique tire sur le côté"))
+
+
+# -------------------------------------------- Rotation interne à la poulie
+ri0 = dict(re0, faR=-152, uaL=-84, faL=-84, k_uaL=0.25, k_faL=0.2)
+ri1 = dict(ri0, faR=-32)
+RI_A = (150, 206)
+add(Exercise(
+    "rotation-interne-poulie.gif", ri0, [
+        Phase(ri1, 1.2, "Ramener", "L'avant-bras vient devant le ventre",
+              [("arrow", ("off", "handR", 10, 8), 34, 0, "", (0, 0)), ("tag", ("off", "elbowR", -40, -28), "coude collé", "rm")]),
+        Phase(ri1, 1, "Tenir", "Le coude ne décolle pas", hold=True),
+        Phase(ri0, 2, "Revenir", "Lentement, contre la poulie"),
+    ], view="top", anchor=None, props=[band(RI_A, "handR")], ground=False, zoom=1.6, cx=300, cy=180,
+    view_note="Vue de dessus · serviette roulée sous le coude"))
+
+
+# ----------------------------------------------- Élévation full can (face)
+fc0 = dict(STAND, uaR=-100, faR=-100, uaL=-80, faL=-80, ftR=-90, ftL=-90, k_ftR=0.3, k_ftL=0.3, root=(320, HU))
+fc1 = dict(fc0, uaR=178, faR=178, uaL=2, faL=2)
+fc_m = [("hline", "shoulder", 150, 470, "jamais au-dessus des épaules")]
+add(Exercise(
+    "elevation-full-can.gif", fc0, [
+        Phase(fc1, 1.5, "Monter", "Bras tendus, pouces vers le haut",
+              fc_m + [("tag", ("off", "handR", 0, -22), "pouce vers le haut", "mm")]),
+        Phase(fc1, 1, "Tenir", "Hauteur des épaules, pas plus", fc_m, hold=True),
+        Phase(fc0, 2, "Descendre", "Lentement, sans hausser les épaules"),
+    ], view="front", anchor=None, props=[dumbbell_at("handR", "handL")],
+    view_note="Vue de face · en vrai, les bras sont à 30° devant le corps"))

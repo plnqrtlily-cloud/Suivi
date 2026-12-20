@@ -89,6 +89,22 @@ export const EXERCISE_ANIMATIONS: { file: string; title: string; description: st
   { file: "mollets-une-jambe.gif", title: "Mollets sur une jambe", description: "Monter haut sur la pointe, redescendre lentement (Finisher B)" },
   { file: "planche-laterale.gif", title: "Planche latérale", description: "Corps aligné de la tête aux pieds, bassin haut (Séance B)" },
   { file: "pince-de-disques.gif", title: "Pince de disques", description: "Disques serrés entre les doigts, bras le long du corps (Mini-séance DH)" },
+  // Ajouts : prévention de l'épaule et des chutes (VTT enduro), muscu haut et bas du corps.
+  { file: "rotation-interne-poulie.gif", title: "Rotation interne à la poulie", description: "Coude collé au corps, l'avant-bras vient devant le ventre (Prévention épaule)" },
+  { file: "elevation-full-can.gif", title: "Élévation full can", description: "Bras à 30° devant le corps, pouces vers le haut, jusqu'à hauteur d'épaule (Prévention épaule)" },
+  { file: "low-row-elastique.gif", title: "Low row à l'élastique", description: "Les coudes reculent le long du corps, épaules basses (Prévention épaule)" },
+  { file: "serratus-punch.gif", title: "Serratus punch à l'élastique", description: "Bras tendu, le poing part loin devant en avançant l'omoplate (Prévention épaule)" },
+  { file: "bird-dog.gif", title: "Bird dog", description: "À quatre pattes, bras et jambe opposés s'allongent, bassin immobile (Gainage)" },
+  { file: "gainage-ours.gif", title: "Gainage de l'ours", description: "À quatre pattes, les genoux décollent de 3 cm, dos plat (Gainage)" },
+  { file: "hollow-hold.gif", title: "Hollow hold", description: "Épaules et jambes décollées, bas du dos plaqué au sol (Gainage)" },
+  { file: "extensions-poignet.gif", title: "Extensions de poignet", description: "Avant-bras posé sur la cuisse, seul le poignet monte et descend (Prévention avant-bras)" },
+  { file: "cercles-genoux.gif", title: "Cercles de genoux", description: "Mains sur les genoux, petits cercles dans un sens puis dans l'autre (Échauffement)" },
+  { file: "sauts-sur-disques.gif", title: "Sauts sur disques", description: "Pieds joints, sauter sur le disque et revenir le plus vite possible (Échauffement · plio)" },
+  { file: "developpe-explosif-elastique.gif", title: "Développé explosif à l'élastique", description: "Pousser le plus vite possible depuis la poitrine, retour contrôlé (Échauffement · plio haut du corps)" },
+  { file: "rotation-explosive-elastique.gif", title: "Rotation explosive à l'élastique", description: "Bras tendus, le buste tourne d'un coup puis bloque (Échauffement · plio haut du corps)" },
+  { file: "landmine-press.gif", title: "Landmine press un bras", description: "Pousser en diagonale vers le haut et l'avant, sans passer au-dessus de la tête (Haut du corps)" },
+  { file: "tractions-trx.gif", title: "Tractions TRX (rowing inversé)", description: "Corps gainé, la poitrine monte vers les mains (Haut du corps)" },
+  { file: "leg-extension.gif", title: "Leg extension", description: "Cuisse collée au siège, tendre la jambe puis redescendre lentement (Bas du corps)" },
 ];
 
 /**
