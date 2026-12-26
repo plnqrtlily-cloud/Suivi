@@ -981,6 +981,10 @@ export interface TrainingPeriod {
   notes: string | null;
   color: string | null;
   target_workout_id: string | null;
+  /** Contenu dominant côté sport (vélo, course…), ex. « PMA + 30/30 ». */
+  sport_focus?: string | null;
+  /** Contenu dominant côté musculation, ex. « Force max ». */
+  strength_focus?: string | null;
   created_at: string;
 }
 

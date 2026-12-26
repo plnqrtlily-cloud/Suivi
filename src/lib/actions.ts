@@ -2882,6 +2882,8 @@ function readPeriodFields(formData: FormData) {
     objective: String(formData.get("objective") || "").trim() || null,
     notes: String(formData.get("notes") || "").trim() || null,
     color: String(formData.get("color") || "").trim() || null,
+    sportFocus: String(formData.get("sportFocus") || "").trim().slice(0, 80) || null,
+    strengthFocus: String(formData.get("strengthFocus") || "").trim().slice(0, 80) || null,
     parentId: String(formData.get("parentId") || "").trim() || null,
     targetWorkoutId: String(formData.get("targetWorkoutId") || "").trim() || null,
   };
@@ -2908,8 +2910,8 @@ export async function createTrainingPeriodAction(formData: FormData) {
   await dbRun(
     `INSERT INTO training_periods
        (id, coach_id, athlete_id, parent_id, level, name, focus, start_date, end_date,
-        load_pattern, volume, intensity, objective, notes, color, target_workout_id)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        load_pattern, volume, intensity, objective, notes, color, target_workout_id, sport_focus, strength_focus)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       randomUUID(),
       user.id,
@@ -2927,6 +2929,8 @@ export async function createTrainingPeriodAction(formData: FormData) {
       f.notes,
       f.color,
       f.targetWorkoutId,
+      f.sportFocus,
+      f.strengthFocus,
     ]
   );
 
@@ -2955,7 +2959,8 @@ export async function updateTrainingPeriodAction(formData: FormData) {
   await dbRun(
     `UPDATE training_periods
        SET level = ?, name = ?, focus = ?, start_date = ?, end_date = ?, load_pattern = ?,
-           volume = ?, intensity = ?, objective = ?, notes = ?, color = ?
+           volume = ?, intensity = ?, objective = ?, notes = ?, color = ?,
+           sport_focus = ?, strength_focus = ?
      WHERE id = ?`,
     [
       f.level,
@@ -2969,6 +2974,8 @@ export async function updateTrainingPeriodAction(formData: FormData) {
       f.objective,
       f.notes,
       f.color,
+      f.sportFocus,
+      f.strengthFocus,
       periodId,
     ]
   );
@@ -2999,9 +3006,9 @@ export async function duplicateTrainingPeriodAction(formData: FormData) {
   const newId = randomUUID();
 
   await dbRun(
-    `INSERT INTO training_periods (id, coach_id, athlete_id, parent_id, level, name, focus, start_date, end_date, load_pattern, volume, intensity, objective, notes, color)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [newId, user.id, p.athlete_id, p.parent_id, p.level, `${p.name} (copie)`, p.focus, start, shift(start, length), p.load_pattern, p.volume, p.intensity, p.objective, p.notes, p.color]
+    `INSERT INTO training_periods (id, coach_id, athlete_id, parent_id, level, name, focus, start_date, end_date, load_pattern, volume, intensity, objective, notes, color, sport_focus, strength_focus)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [newId, user.id, p.athlete_id, p.parent_id, p.level, `${p.name} (copie)`, p.focus, start, shift(start, length), p.load_pattern, p.volume, p.intensity, p.objective, p.notes, p.color, p.sport_focus ?? null, p.strength_focus ?? null]
   );
 
   revalidatePath(`/coach/athletes/${p.athlete_id}`);

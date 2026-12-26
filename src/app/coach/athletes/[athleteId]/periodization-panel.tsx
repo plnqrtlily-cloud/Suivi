@@ -16,6 +16,7 @@ import {
   loadPatternHint,
   weekPosition,
   periodsOnDate,
+  plannedWeekLevel,
   type LoadPattern,
 } from "@/lib/periodization";
 import {
@@ -118,7 +119,7 @@ function LoadPatternField({ initial, weeks }: { initial: string; weeks: number }
   );
 }
 
-function PeriodFields({ period, defaults }: { period?: TrainingPeriod; defaults?: { start: string } }) {
+function PeriodFields({ period, defaults, sportName }: { period?: TrainingPeriod; defaults?: { start: string }; sportName: string }) {
   return (
     <div className="flex flex-col gap-3">
       <div className="grid gap-3 sm:grid-cols-3">
@@ -187,6 +188,16 @@ function PeriodFields({ period, defaults }: { period?: TrainingPeriod; defaults?
           </select>
         </div>
       </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div>
+          <label className={fieldLabel}>Contenu {sportName.toLowerCase()}</label>
+          <input name="sportFocus" maxLength={80} defaultValue={period?.sport_focus ?? ""} placeholder="ex. PMA + 30/30" className={fieldClass} />
+        </div>
+        <div>
+          <label className={fieldLabel}>Contenu musculation</label>
+          <input name="strengthFocus" maxLength={80} defaultValue={period?.strength_focus ?? ""} placeholder="ex. Force max" className={fieldClass} />
+        </div>
+      </div>
       <div>
         <label className={fieldLabel}>Objectif de la période</label>
         <input name="objective" defaultValue={period?.objective ?? ""} placeholder="ex. tenir 5 × 4 min à 300 W en fin de cycle" className={fieldClass} />
@@ -206,6 +217,7 @@ export function PeriodizationPanel({
   span,
   weeks,
   goal,
+  sportName = "Sport",
 }: {
   athleteId: string;
   periods: TrainingPeriod[];
@@ -213,6 +225,8 @@ export function PeriodizationPanel({
   span: { from: string; to: string; seasonId: string | null };
   weeks: LoadWeek[];
   goal: { title: string; date: string; dateLabel: string; days: number } | null;
+  /** Libellé de la ligne « contenu sport » de la frise (ex. « Vélo »). */
+  sportName?: string;
 }) {
   const [pending, start] = useTransition();
   const active = periodsOnDate(periods, today);
@@ -290,7 +304,7 @@ export function PeriodizationPanel({
               run(createTrainingPeriodAction, fd, () => setMode("view"));
             }}
           >
-            <PeriodFields defaults={{ start: today }} />
+            <PeriodFields defaults={{ start: today }} sportName={sportName} />
             <button type="submit" disabled={pending} className={`${primaryBtn} mt-4`}>
               Ajouter la période
             </button>
@@ -364,11 +378,75 @@ export function PeriodizationPanel({
               );
             })}
 
+            {([
+              ["sport_focus", sportName],
+              ["strength_focus", "Muscu"],
+            ] as const).map(([key, label]) => {
+              const items = periods
+                .filter((p) => inSpan(p) && (p[key] ?? "").trim())
+                .sort((a, b) => a.start_date.localeCompare(b.start_date));
+              if (items.length === 0) return null;
+              const laneEnds: string[] = [];
+              const lane = new Map<string, number>();
+              for (const p of items) {
+                let l = laneEnds.findIndex((end) => end < p.start_date);
+                if (l === -1) l = laneEnds.length;
+                laneEnds[l] = p.end_date;
+                lane.set(p.id, l);
+              }
+              const rows = Math.max(1, laneEnds.length);
+              return (
+                <div key={key} className="contents">
+                  <span className="flex items-center text-[13px] font-semibold text-ink" style={{ height: rows * 30 + 4 }}>{label}</span>
+                  <div className="relative" style={{ height: rows * 30 + 4 }}>
+                    {items.map((p) => {
+                      const left = pct(p.start_date < span.from ? span.from : p.start_date);
+                      const right = pct(p.end_date > span.to ? span.to : p.end_date) + (1 / total) * 100;
+                      return (
+                        <button
+                          key={p.id}
+                          type="button"
+                          title={`${p.name} · ${p[key]}`}
+                          onClick={() => {
+                            setSelId(p.id);
+                            setMode("view");
+                          }}
+                          className="absolute flex h-[26px] items-center justify-center overflow-hidden rounded-lg border border-line bg-white px-1.5 text-[11.5px] text-ink-soft hover:bg-paper"
+                          style={{
+                            top: 4 + (lane.get(p.id) ?? 0) * 30,
+                            left: `calc(${left}% + 1px)`,
+                            width: `calc(${Math.max(1, right - left)}% - 3px)`,
+                          }}
+                        >
+                          <span className="truncate">{p[key]}</span>
+                        </button>
+                      );
+                    })}
+                    {todayPct !== null && (
+                      <span className="pointer-events-none absolute -bottom-1 -top-1 z-10 w-[2px] bg-[#a4492a]" style={{ left: `${todayPct}%` }} />
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+
             <span className="flex h-16 items-center text-[13px] font-semibold text-ink">Charge</span>
             <div className="relative mt-2 h-16">
               <div className="absolute inset-0 flex items-end gap-[2px]">
                 {weeks.map((w) => {
                   const v = w.isFuture ? w.plannedLoad : w.load || 0;
+                  // Semaine future encore vide : on montre le profil voulu par le schéma de charge.
+                  const profile = w.isFuture && !w.plannedLoad ? plannedWeekLevel(periods, addDaysISO(w.weekStart, 3)) : null;
+                  if (profile !== null) {
+                    return (
+                      <span
+                        key={w.weekStart}
+                        title={`S${w.number} · profil prévu : ${profile <= 0.5 ? "semaine légère" : "semaine de charge"}`}
+                        className={`flex-1 rounded-t-[3px] border border-b-0 border-dashed ${profile <= 0.5 ? "border-slate/60 bg-paper" : "border-[#5d8c8f] bg-[#c5dcda]/40"}`}
+                        style={{ height: `${Math.round(profile * 100)}%` }}
+                      />
+                    );
+                  }
                   return (
                     <span
                       key={w.weekStart}
@@ -397,6 +475,11 @@ export function PeriodizationPanel({
               )}
             </div>
           </div>
+          {weeks.some((w) => w.isFuture && !w.plannedLoad && plannedWeekLevel(periods, addDaysISO(w.weekStart, 3)) !== null) && (
+            <p className="mt-2 text-[11.5px] text-slate">
+              Charge : barres pleines = réalisée ou programmée · barres en pointillés = profil prévu par le schéma de charge (semaines pas encore programmées)
+            </p>
+          )}
           </div>
         )}
       </Panel>
@@ -408,6 +491,7 @@ export function PeriodizationPanel({
           periods={periods}
           weeks={weeks}
           today={today}
+          sportName={sportName}
           editing={mode === "edit"}
           pending={pending}
           onEdit={() => setMode(mode === "edit" ? "view" : "edit")}
@@ -439,6 +523,7 @@ function PeriodDetail({
   periods,
   weeks,
   today,
+  sportName,
   editing,
   pending,
   onEdit,
@@ -450,6 +535,7 @@ function PeriodDetail({
   periods: TrainingPeriod[];
   weeks: LoadWeek[];
   today: string;
+  sportName: string;
   editing: boolean;
   pending: boolean;
   onEdit: () => void;
@@ -526,7 +612,7 @@ function PeriodDetail({
             onSave(new FormData(e.currentTarget));
           }}
         >
-          <PeriodFields period={p} />
+          <PeriodFields period={p} sportName={sportName} />
           <button type="submit" disabled={pending} className={`${primaryBtn} mt-4`}>
             Enregistrer
           </button>
@@ -555,6 +641,23 @@ function PeriodDetail({
           <p className="text-xs text-slate">dominante</p>
         </div>
       </div>
+
+      {(p.sport_focus || p.strength_focus) && (
+        <div className="grid gap-5 border-b border-line py-4 sm:grid-cols-2">
+          {p.sport_focus && (
+            <div>
+              <p className="text-[13px] text-slate">{sportName}</p>
+              <p className="text-[17px] font-bold text-ink">{p.sport_focus}</p>
+            </div>
+          )}
+          {p.strength_focus && (
+            <div>
+              <p className="text-[13px] text-slate">Musculation</p>
+              <p className="text-[17px] font-bold text-ink">{p.strength_focus}</p>
+            </div>
+          )}
+        </div>
+      )}
 
       <p className="mb-3 mt-5 text-[15px] font-semibold text-ink">Semaine par semaine</p>
       <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
