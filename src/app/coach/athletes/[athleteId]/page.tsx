@@ -498,6 +498,7 @@ export default async function AthleteDetailPage({
                   span={{ from: span.from, to: span.to, seasonId: span.season?.id ?? null }}
                   weeks={spanWeeks}
                   goal={goalForPeriod}
+                  sportName={athleteSports.length ? sportLabel(athleteSports.find((sp: string) => sp !== "strength") ?? athleteSports[0]) : "Sport"}
                 />
               ),
               mesures: (

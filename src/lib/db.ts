@@ -495,6 +495,8 @@ CREATE TABLE IF NOT EXISTS training_periods (
   notes TEXT,
   color TEXT,
   target_workout_id TEXT REFERENCES workouts(id) ON DELETE SET NULL,
+  sport_focus TEXT,
+  strength_focus TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_training_periods_athlete ON training_periods(athlete_id, start_date);
@@ -652,6 +654,11 @@ const MIGRATIONS: string[] = [
   `ALTER TABLE exercise_sets ADD COLUMN rpe INTEGER`,
   `ALTER TABLE imported_activities ADD COLUMN route_points TEXT`,
   `ALTER TABLE workouts ADD COLUMN distance_km REAL`,
+  // Périodisation : contenu dominant d'une période, par discipline (« PMA + 30/30 »
+  // pour le sport, « Force max » pour la musculation). Affiché en lignes sous les
+  // périodes sur la frise, pour lire d'un coup d'œil ce que chaque bloc travaille.
+  `ALTER TABLE training_periods ADD COLUMN sport_focus TEXT`,
+  `ALTER TABLE training_periods ADD COLUMN strength_focus TEXT`,
   `ALTER TABLE workout_blocks ADD COLUMN rep_type TEXT DEFAULT 'reps'`,
   `ALTER TABLE workouts ADD COLUMN intervals_json TEXT`,
   `ALTER TABLE workout_blocks ADD COLUMN circuit_id TEXT`,

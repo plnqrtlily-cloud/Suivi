@@ -344,3 +344,27 @@ export function expandTemplate(
 export function templateWeeks(template: BlockTemplate): number {
   return template.steps.reduce((s, x) => s + x.weeks, 0);
 }
+
+// --- Profil de charge prévu ------------------------------------------------
+// Pour les semaines futures sans séance encore programmée, la frise montre la
+// forme de charge voulue par la planification : les semaines de charge montent
+// au fil du cycle, la décharge redescend, l'affûtage et la transition restent
+// bas. C'est un profil relatif (0 à 1), pas une charge en UA.
+
+/** Niveau relatif (0 à 1) visé pour la semaine qui contient `dateISO`, ou null hors période. */
+export function plannedWeekLevel<T extends PeriodLike>(periods: T[], dateISO: string): number | null {
+  const active = periodsOnDate(periods, dateISO);
+  // La période la plus fine qui porte une indication de charge décide.
+  const p = [...active].reverse().find((x) => x.load_pattern || x.focus) ?? active[active.length - 1];
+  if (!p) return null;
+  if (p.focus === "transition") return 0.3;
+  if (p.focus === "realisation") return 0.45;
+  const pos = weekPosition(p, dateISO);
+  if (!pos) return null;
+  if (pos.isDeload) return 0.45;
+  if (!p.load_pattern || p.load_pattern === "plat") return 0.75;
+  // Rang de la semaine depuis la dernière décharge : la charge monte par paliers.
+  const deloads = deloadWeeks(p.load_pattern, pos.totalWeeks).filter((w) => w < pos.week);
+  const since = pos.week - (deloads.length ? deloads[deloads.length - 1] : 0);
+  return Math.min(0.95, 0.7 + 0.1 * (since - 1));
+}
