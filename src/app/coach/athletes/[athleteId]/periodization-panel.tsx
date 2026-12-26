@@ -236,29 +236,42 @@ export function PeriodizationPanel({
   const selected = periods.find((p) => p.id === selId) ?? null;
   const season = periods.find((p) => p.id === span.seasonId) ?? null;
 
-  const total = periodDays(span.from, span.to);
-  const pct = (iso: string) => Math.min(100, Math.max(0, ((periodDays(span.from, iso) - 1) / total) * 100));
-  const inSpan = (p: TrainingPeriod) => p.end_date >= span.from && p.start_date <= span.to;
-  const todayPct = today >= span.from && today <= span.to ? pct(today) : null;
-  const goalPct = goal && goal.date >= span.from && goal.date <= span.to ? pct(goal.date) : null;
+  // Vue « saison en cours » : la frise se cadre sur la période la plus large en
+  // cours (saison, sinon bloc), au lieu de tout l'historique de l'athlète —
+  // les étiquettes restent lisibles et la prépa en cours se lit d'un coup d'œil.
+  const seasonRange = useMemo(() => {
+    const widest = periodsOnDate(periods, today)[0];
+    if (!widest || widest.level === "cycle") return null;
+    if (widest.start_date <= span.from && widest.end_date >= span.to) return null;
+    return { from: widest.start_date, to: widest.end_date };
+  }, [periods, today, span.from, span.to]);
+  const [scope, setScope] = useState<"saison" | "tout">("saison");
+  const view = scope === "saison" && seasonRange ? seasonRange : { from: span.from, to: span.to };
+
+  const total = periodDays(view.from, view.to);
+  const pct = (iso: string) => Math.min(100, Math.max(0, ((periodDays(view.from, iso) - 1) / total) * 100));
+  const inSpan = (p: TrainingPeriod) => p.end_date >= view.from && p.start_date <= view.to;
+  const todayPct = today >= view.from && today <= view.to ? pct(today) : null;
+  const goalPct = goal && goal.date >= view.from && goal.date <= view.to ? pct(goal.date) : null;
+  const viewWeeks = weeks.filter((w) => addDaysISO(w.weekStart, 6) >= view.from && w.weekStart <= view.to);
 
   const months = useMemo(() => {
     const out: { label: string; left: number }[] = [];
-    const d = parse(span.from);
+    const d = parse(view.from);
     d.setDate(1);
-    if (parse(span.from).getDate() > 1) d.setMonth(d.getMonth() + 1);
+    if (parse(view.from).getDate() > 1) d.setMonth(d.getMonth() + 1);
     while (true) {
       const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
-      if (iso > span.to) break;
+      if (iso > view.to) break;
       out.push({ label: MONTHS_SHORT[d.getMonth()], left: pct(iso) });
       d.setMonth(d.getMonth() + 1);
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [span.from, span.to]);
+  }, [view.from, view.to]);
 
   const usedFocus = FOCUS_PRESETS.filter((f) => periods.some((p) => inSpan(p) && p.focus === f.value));
-  const maxLoad = Math.max(1, ...weeks.map((w) => (w.isFuture ? w.plannedLoad : Math.max(w.load, w.plannedLoad))));
+  const maxLoad = Math.max(1, ...viewWeeks.map((w) => (w.isFuture ? w.plannedLoad : Math.max(w.load, w.plannedLoad))));
 
   function run(fn: (fd: FormData) => Promise<unknown>, fd: FormData, after?: () => void) {
     start(async () => {
@@ -279,8 +292,22 @@ export function PeriodizationPanel({
         <div className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
           <h3 className="text-[17px] font-bold tracking-tight text-ink">Frise</h3>
           <span className="text-[13px] text-slate">
-            {longDate(span.from)} {span.from.slice(0, 4)} → {longDate(span.to)} {span.to.slice(0, 4)} · {periodWeeks(span.from, span.to)} semaines
+            {longDate(view.from)} {view.from.slice(0, 4)} → {longDate(view.to)} {view.to.slice(0, 4)} · {periodWeeks(view.from, view.to)} semaines
           </span>
+          {seasonRange && (
+            <div className="flex rounded-full border border-line p-0.5 text-[12px] font-semibold">
+              {(["saison", "tout"] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => setScope(v)}
+                  className={`rounded-full px-2.5 py-1 ${scope === v ? "bg-ink text-white" : "text-ink-soft hover:text-ink"}`}
+                >
+                  {v === "saison" ? "Saison en cours" : "Tout l'historique"}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-soft">
             {usedFocus.map((f) => (
               <span key={f.value} className="flex items-center gap-1.5">
@@ -316,7 +343,7 @@ export function PeriodizationPanel({
         ) : (
           // Frise défilable horizontalement quand elle couvre beaucoup de semaines.
           <div className="-mx-1 overflow-x-auto px-1 pb-1">
-          <div className="grid grid-cols-[64px_1fr] gap-x-3 sm:grid-cols-[80px_1fr]" style={{ minWidth: Math.max(520, periodWeeks(span.from, span.to) * 16 + 90) }}>
+          <div className="grid grid-cols-[64px_1fr] gap-x-3 sm:grid-cols-[80px_1fr]" style={{ minWidth: Math.max(520, periodWeeks(view.from, view.to) * 28 + 90) }}>
             <span />
             <div className="relative mb-2 h-4 text-[11px] text-slate">
               {months.map((m) => (
@@ -344,8 +371,8 @@ export function PeriodizationPanel({
                   <span className="flex items-center text-[13px] font-semibold text-ink" style={{ height: rows * 36 + 4 }}>{LEVEL_LABEL[level]}</span>
                   <div className="relative" style={{ height: rows * 36 + 4 }}>
                     {items.map((p) => {
-                      const left = pct(p.start_date < span.from ? span.from : p.start_date);
-                      const right = pct(p.end_date > span.to ? span.to : p.end_date) + (1 / total) * 100;
+                      const left = pct(p.start_date < view.from ? view.from : p.start_date);
+                      const right = pct(p.end_date > view.to ? view.to : p.end_date) + (1 / total) * 100;
                       const isSel = p.id === selId;
                       return (
                         <button
@@ -400,8 +427,8 @@ export function PeriodizationPanel({
                   <span className="flex items-center text-[13px] font-semibold text-ink" style={{ height: rows * 30 + 4 }}>{label}</span>
                   <div className="relative" style={{ height: rows * 30 + 4 }}>
                     {items.map((p) => {
-                      const left = pct(p.start_date < span.from ? span.from : p.start_date);
-                      const right = pct(p.end_date > span.to ? span.to : p.end_date) + (1 / total) * 100;
+                      const left = pct(p.start_date < view.from ? view.from : p.start_date);
+                      const right = pct(p.end_date > view.to ? view.to : p.end_date) + (1 / total) * 100;
                       return (
                         <button
                           key={p.id}
@@ -433,7 +460,7 @@ export function PeriodizationPanel({
             <span className="flex h-16 items-center text-[13px] font-semibold text-ink">Charge</span>
             <div className="relative mt-2 h-16">
               <div className="absolute inset-0 flex items-end gap-[2px]">
-                {weeks.map((w) => {
+                {viewWeeks.map((w) => {
                   const v = w.isFuture ? w.plannedLoad : w.load || 0;
                   // Semaine future encore vide : on montre le profil voulu par le schéma de charge.
                   const profile = w.isFuture && !w.plannedLoad ? plannedWeekLevel(periods, addDaysISO(w.weekStart, 3)) : null;
@@ -475,7 +502,7 @@ export function PeriodizationPanel({
               )}
             </div>
           </div>
-          {weeks.some((w) => w.isFuture && !w.plannedLoad && plannedWeekLevel(periods, addDaysISO(w.weekStart, 3)) !== null) && (
+          {viewWeeks.some((w) => w.isFuture && !w.plannedLoad && plannedWeekLevel(periods, addDaysISO(w.weekStart, 3)) !== null) && (
             <p className="mt-2 text-[11.5px] text-slate">
               Charge : barres pleines = réalisée ou programmée · barres en pointillés = profil prévu par le schéma de charge (semaines pas encore programmées)
             </p>
